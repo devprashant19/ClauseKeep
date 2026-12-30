@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ClauseKeep · Evidence search</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body><header><div class="wrap bar"><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong><a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a></div></header>
+<main class="wrap">
+<section id="desk">
+<div class="row intro"><h1>Evidence explorer</h1><div class="switch"><button id="demo" class="on">Pricing replay</button><button id="live">Live docs</button></div></div>
+<form id="search"><div class="search"><span aria-hidden="true">⌕</span><input aria-label="Search query" id="query" maxlength="240" required minlength="2" value="What does Starter cost per month?"><button class="primary" id="run">Search ↗</button></div>
+<div class="controls"><div id="sim"><label>Plan <select id="plan"></select></label><label>Billing <select id="billing"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="unknown">Unknown</option></select></label><label>Limit $<input id="limit" type="number" value="10" min="0" max="100000"></label><label>Snapshot <select id="change"><option value="normal">Original</option><option value="revised">Revised</option><option value="missing">Note removed</option><option value="conflict">Conflicting</option></select></label></div>
+<label id="docs" hidden>Search <select id="site"><option value="">All 4 sources</option><option>GitHub</option><option>Vite</option><option>Cloudflare</option><option>GitLab</option></select></label>
+<label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label></div></form>
+<div class="row hint"><span id="hint">Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.</span><button id="reset">↺ Reset</button></div>
+<div id="message" role="status"></div>
+<div class="grid"><div id="results"></div><aside><article><div class="row"><h2>Execution trace</h2><small id="elapsed"></small></div><ol id="events"></ol></article><article><h2>Session history</h2><div id="history"></div></article></aside></div>
+</section>
+<footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Evidence-aware search for agents</span></footer></main></body></html>
