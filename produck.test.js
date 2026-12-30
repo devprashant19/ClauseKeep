@@ -105,3 +105,20 @@ test('REST Produck endpoints enforce auth cleanly without leaking secrets',async
  assert.equal(noAuth.status,401)
  assert.equal((await noAuth.json()).code,'AUTH_REQUIRED')
 })
+
+test('public services never use a local development key for anonymous workflows',async t=>{
+ const old={key:process.env.PRODUCK_API_KEY,service:process.env.K_SERVICE}
+ t.after(()=>{
+  for(const [name,value] of [['PRODUCK_API_KEY',old.key],['K_SERVICE',old.service]]){
+   if(value===undefined)delete process.env[name]
+   else process.env[name]=value
+  }
+ })
+ process.env.PRODUCK_API_KEY='test-only'
+ process.env.K_SERVICE='clausekeep'
+ const s=app.listen(0,'127.0.0.1')
+ await new Promise(resolve=>s.once('listening',resolve))
+ t.after(()=>s.close())
+ const base='http://127.0.0.1:'+s.address().port
+ assert.equal((await (await fetch(base+'/api/v1/produck/status')).json()).configured,false)
+})

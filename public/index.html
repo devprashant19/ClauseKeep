@@ -48,7 +48,7 @@
     <label hidden id="tierLabel">Cloudflare tier <select id="planTier"><option value="unknown">Unknown</option><option value="free">Workers Free</option><option value="paid">Workers Paid</option></select></label>
     <label hidden id="nodeLabel">Node.js version <select id="runtimeVersion"><option value="">Unknown</option><option value="20.18.0">20.18.0 (old)</option><option value="20.19.0">20.19.0+</option><option value="22.11.0">22.11.0 (old)</option><option value="22.15.1">22.15.1 (LTS)</option></select></label>
     <div id="produckBox" hidden>
-     <label>Produck key <input id="produckKey" type="password" autocomplete="off" placeholder="Optional if server-configured"></label>
+     <label>Produck key <input id="produckKey" type="password" autocomplete="off" placeholder="Your own key on public hosts"></label>
      <small id="produckState"></small>
     </div>
     <label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label>
@@ -100,7 +100,7 @@
    <button id="copyLive" type="button">Copy live curl</button>
 
    <h3>Produck MCP multi-service workflow</h3>
-   <p>Connects to <code>https://agentic.tryproduck.com/mcp</code>, discovers matching routes across 55+ APIs via <code>search({ code })</code>, executes via <code>execute({ code })</code> across Tavily, Exa, Firecrawl, Frankfurter, and OSV with retries, and packs the evidence under your budget.</p>
+   <p>Connects to <code>https://agentic.tryproduck.com/mcp</code>, discovers matching routes via Produck via <code>search({ code })</code>, executes via <code>execute({ code })</code> across Tavily, Exa, Firecrawl, Frankfurter, and OSV once per request, and packs the evidence under your budget.</p>
    <pre id="sampleProduck"></pre>
    <button id="copyProduck" type="button">Copy Produck curl</button>
 

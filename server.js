@@ -56,7 +56,7 @@ app.use((req,res,next)=>{
 })
 
 app.get(['/health','/ready'],(_,res)=>res.json({ok:true,service:'clausekeep',uptimeSec:Math.round(process.uptime())}))
-app.use(express.static('public',{dotfiles:'ignore',maxAge:'5m'}))
+app.use(express.static('public',{dotfiles:'ignore',maxAge:0}))
 
 let windowStart=0,globalCount=0
 const ipCounts=new Map()
@@ -95,7 +95,7 @@ app.get('/api/v1/schema',(_,res)=>res.json({
  inputSchema:z.toJSONSchema(schema),
  statuses:STATUSES,
  sources:sourcesList,
- produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(process.env.PRODUCK_API_KEY)},
+ produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(serverKey())},
  endpoints:[
   {method:'GET',path:'/health'},
   {method:'GET',path:'/ready'},
@@ -110,7 +110,7 @@ app.get('/api/v1/schema',(_,res)=>res.json({
 }))
 
 app.get('/api/v1/produck/status',(_,res)=>res.json({
- configured:Boolean(process.env.PRODUCK_API_KEY),
+ configured:Boolean(serverKey()),
  endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,
  acceptsHeaderKey:true
 }))
@@ -124,9 +124,15 @@ app.get('/api/v1/benchmark',(req,res)=>{
  res.json(runs.get(budget))
 })
 
+function serverKey(){
+ // Local development may use .env. Cloud deployments default to per-request keys.
+ if(process.env.K_SERVICE||process.env.NODE_ENV==='production')return ''
+ return process.env.PRODUCK_API_KEY||''
+}
+
 function resolveProduckToken(headers={}){
  const raw=headers['x-produck-key']
- return (typeof raw==='string'&&raw.trim())||process.env.PRODUCK_API_KEY||''
+ return (typeof raw==='string'&&raw.trim())||serverKey()||''
 }
 
 async function executeSearch(parsed,headers,emit){
@@ -190,7 +196,7 @@ app.post('/mcp',async(req,res)=>{
   content:[{type:'text',text:JSON.stringify({
    fixture:'Northstar subscription pricing (normal, revised, missing, conflict)',
    liveSources:sourcesList,
-   produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(process.env.PRODUCK_API_KEY)}
+   produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(serverKey())}
   })}]
  }))
  const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
@@ -224,13 +230,13 @@ app.use((err,req,res,next)=>{
  if(err?.status===400){
   return res.status(400).json({error:'Check request inputs.',code:'VALIDATION_ERROR'})
  }
- log('ERROR','request_failed',{path:req.path,message:err?.message||'unknown'})
+ log('ERROR','request_failed',{path:req.path,errorType:err?.name||'unknown'})
  return res.status(503).json({error:'Check inputs and source availability.',code:'SOURCE_UNAVAILABLE'})
 })
 
 if(process.env.NODE_ENV!=='test'){
  const port=Number(process.env.PORT||8080)
- const server=app.listen(port,'0.0.0.0',()=>{
+ const server=app.listen(port,process.env.K_SERVICE||process.env.NODE_ENV==='production'?'0.0.0.0':'127.0.0.1',()=>{
   log('INFO','server_started',{port,nodeEnv:process.env.NODE_ENV||'development'})
  })
  server.requestTimeout=25000

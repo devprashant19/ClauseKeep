@@ -8,7 +8,7 @@ const fields=['ownership','planTier','runtimeVersion','billing','change','site',
 
 fetch('/api/v1/produck/status').then(r=>r.ok?r.json():null).then(s=>{
  if(!s)return
- $('produckState').textContent=s.configured?'Server key configured':'Paste key from agentic.tryproduck.com/quickstart'
+ $('produckState').textContent=s.configured?'Server key configured':'Use your own key. It passes through this server to Produck.'
 }).catch(()=>{})
 
 function input(){
@@ -375,7 +375,7 @@ $('download').onclick=()=>{
 
 $('sample').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Starter',mode:'fixture',billing:'monthly',limit:10,budget:512})+"'"
 $('sampleLive').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'CPU time per HTTP request',mode:'live',site:'Cloudflare',planTier:'paid',budget:512})+"'"
-$('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'produck',ownership:'enterprise',budget:512})+"'"
+$('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/search -H \"x-produck-key: $PRODUCK_API_KEY\" -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'produck',ownership:'enterprise',budget:512})+"'"
 $('mcp').textContent=location.origin+'/mcp'
 $('sampleMcp').textContent="curl -X POST "+location.origin+"/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '"+JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_evidence',arguments:{query:'Starter',budget:512}}})+"'"
 
