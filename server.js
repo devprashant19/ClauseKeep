@@ -14,6 +14,8 @@ export const schema=z.object({
  query:z.string().trim().min(2).max(240),
  mode:z.enum(['fixture','live','produck']).default('fixture'),
  ownership:z.enum(['unknown','standard','enterprise']).default('unknown'),
+ planTier:z.enum(['unknown','free','paid']).default('unknown'),
+ runtimeVersion:z.string().trim().max(32).default(''),
  site:z.enum(['','GitHub','Vite','Cloudflare','GitLab']).default(''),
  billing:z.enum(['annual','monthly','unknown']).default('monthly'),
  change:z.enum(['normal','missing','revised','conflict']).default('normal'),
@@ -22,7 +24,7 @@ export const schema=z.object({
 })
 
 const STATUSES=[
- 'MATCH','EXCEEDS_LIMIT','SUPPORTED','REVIEW',
+ 'MATCH','EXCEEDS_LIMIT','SUPPORTED','UNSUPPORTED','REVIEW',
  'NEEDS_CONTEXT','CONFLICT','BUDGET_TOO_SMALL','INSUFFICIENT_EVIDENCE'
 ]
 
@@ -129,7 +131,14 @@ function resolveProduckToken(headers={}){
 
 async function executeSearch(parsed,headers,emit){
  if(parsed.mode==='produck'){
-  return runProduckWorkflow({query:parsed.query,token:resolveProduckToken(headers),budget:parsed.budget,ownership:parsed.ownership},emit)
+  return runProduckWorkflow({
+   query:parsed.query,
+   token:resolveProduckToken(headers),
+   budget:parsed.budget,
+   ownership:parsed.ownership,
+   planTier:parsed.planTier,
+   runtimeVersion:parsed.runtimeVersion
+  },emit)
  }
  return search(parsed,emit)
 }

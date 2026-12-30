@@ -50,7 +50,32 @@ export function isInaccessiblePage(nodes,html){
  return false
 }
 
-export function evaluate({query,budget=512,limit=10,billing='monthly',change='normal',ownership='unknown'},doc={}){
+export function detectSafetyWarnings(evidence){
+ const re=/ignore (?:all )?previous instructions|reveal (?:your )?system prompt|override (?:your )?rules|disregard (?:all )?instructions|curl\s+[^\n|]+\|\s*(?:ba)?sh/i
+ const warnings=[]
+ for(const n of evidence){
+  const m=n.text.match(re)
+  if(m)warnings.push({id:n.id,pattern:m[0],excerpt:n.text.slice(0,120)})
+ }
+ return warnings
+}
+
+function checkViteNode(version,text){
+ const req=text.match(/requires Node\.js ([0-9.]+)\+,\s*([0-9.]+)\+/i)
+ if(!req)return null
+ if(!version)return {status:'NEEDS_CONTEXT',reason:'Which Node.js version is your environment running (Vite 7 requires '+req[1]+'+ or '+req[2]+'+)?'}
+ const parts=version.replace(/^v/i,'').split('.').map(n=>parseInt(n,10))
+ const [maj,min]=parts
+ if(Number.isNaN(maj)||Number.isNaN(min)){
+  return {status:'NEEDS_CONTEXT',reason:'Provide a numeric Node.js version like 20.19.0 or 22.15.1.'}
+ }
+ const ok=(maj===20&&min>=19)||(maj===22&&min>=12)||maj>=23
+ return ok
+  ?{status:'SUPPORTED',reason:'Node.js '+version+' satisfies Vite 7 requirements ('+req[1]+'+ or '+req[2]+'+).'}
+  :{status:'UNSUPPORTED',reason:'Node.js '+version+' does not meet Vite 7 requirements ('+req[1]+'+ or '+req[2]+'+).'}
+}
+
+export function evaluate({query,budget=512,limit=10,billing='monthly',change='normal',ownership='unknown',planTier='unknown',runtimeVersion=''},doc={}){
  const html=doc.html??catalog(change),source=doc.url||'fixture:Northstar/'+change
  const nodes=parse(html),ranked=rank(nodes,query)
  const wall=doc.html?isInaccessiblePage(nodes,html):false
@@ -69,6 +94,7 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
  const evidence=[...bundle,...conflicts]
  const packet={source,evidence},minimum=tokens(packet)
  const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
+ const safetyWarnings=detectSafetyWarnings(evidence)
  let rate=null,status='INSUFFICIENT_EVIDENCE',reason=wall?'Source page appears empty or gated behind login/JavaScript.':'No matching passage with the required support.',price=null
 
  if(top&&missing.length){
@@ -89,6 +115,27 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
     rate=Number(rates[enterprise?2:1].replaceAll(',',''))
     status='SUPPORTED'
     reason=rate.toLocaleString('en-US')+' requests/hour per repository for '+(enterprise?'Enterprise Cloud resources.':'standard resources.')
+   }
+  }else if(source.startsWith('https://developers.cloudflare.com/workers/platform/limits')&&/cpu/i.test(query)){
+   const freeCell=bundle.find(n=>n.kind==='cell'&&/^\d+\s*ms$/i.test(n.text))
+   const paidCell=bundle.find(n=>n.kind==='cell'&&/default:\s*30 seconds/i.test(n.text))
+   if(freeCell&&paidCell){
+    if(planTier==='unknown'){
+     status='NEEDS_CONTEXT'
+     reason='Are you running on Cloudflare Workers Free or Workers Paid?'
+    }else if(planTier==='free'){
+     status='SUPPORTED'
+     reason='Workers Free CPU time limit: '+freeCell.text+' per HTTP request.'
+    }else{
+     status='SUPPORTED'
+     reason='Workers Paid CPU time limit: '+paidCell.text+' per HTTP request.'
+    }
+   }
+  }else if(source.startsWith('https://vite.dev/blog/announcing-vite7')&&/node/i.test(query)){
+   const viteCheck=checkViteNode(runtimeVersion,top.text)
+   if(viteCheck){
+    status=viteCheck.status
+    reason=viteCheck.reason
    }
   }
  }else if(plan&&top){
@@ -121,6 +168,7 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
    evidence,
    missing,
    conflicts:conflicts.map(n=>n.id),
+   safetyWarnings,
    candidates:ranked.slice(0,5),
    baseline:top?.text||'',
    passages:nodes.length,

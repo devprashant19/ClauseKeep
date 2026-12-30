@@ -45,9 +45,16 @@ select,input[type=number],input[type=password]{background:white;border:1px solid
 input[type=range]{accent-color:var(--green);width:110px}
 output{color:var(--green);font-weight:bold}
 .hint,footer{font-size:12px;margin:6px 0 10px}
-.presets{flex-wrap:wrap;gap:8px;margin:0 0 16px}
-.presets button{background:white;border:1px solid var(--line);border-radius:999px;font-size:12px;padding:5px 11px;color:#274439}
-.presets button:hover{background:#e5f2ec;border-color:#8ec5ae;color:#084e37}
+.presets,.tour,.tags{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.tour{background:#e7efeb;padding:8px 12px;border-radius:12px}
+.tour button,.presets button{background:white;border:1px solid var(--line);border-radius:999px;font-size:12px;padding:5px 11px;color:#274439}
+.tour button.on,.presets button:hover,.tour button:hover{background:#106148;border-color:#106148;color:white}
+.tags{margin:10px 0 0}
+.tag{font:600 11px/1.3 ui-monospace,Consolas,monospace;padding:4px 9px;border-radius:999px;background:#e4f4ec;color:#0b563c}
+.tag.fx{background:#eaf0ff;color:#1d428a}
+.tag.safe{background:#e2f6eb;color:#095d3e}
+.tag.warn{background:#ffe5de;color:#932515}
+mark{background:#fff3bf;padding:1px 4px;border-radius:4px;color:#172720}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:18px}
 article,.card{padding:21px;margin-bottom:16px;overflow-wrap:anywhere}
 #message:not(:empty){padding:12px;background:#fff1d5;margin-bottom:12px;border-radius:8px}

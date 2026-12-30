@@ -21,3 +21,28 @@ test('non-GitHub URL or unrelated query stays in REVIEW',()=>{
  assert.equal(unrelated.status,'REVIEW')
  assert.equal(unrelated.rate,null)
 })
+
+test('Cloudflare CPU time limit resolves Workers Free vs Paid from table',()=>{
+ const cfDoc={
+  url:'https://developers.cloudflare.com/workers/platform/limits/',
+  html:'<main><h1>Limits</h1><h2>CPU time</h2><table><tr><th>Limit</th><th>Workers Free</th><th>Workers Paid</th></tr><tr><td>CPU time per HTTP request</td><td>10 ms</td><td>5 min (default: 30 seconds)</td></tr></table></main>'
+ }
+ assert.equal(evaluate({query:'CPU time per HTTP request'},cfDoc).status,'NEEDS_CONTEXT')
+ const free=evaluate({query:'CPU time per HTTP request',planTier:'free'},cfDoc)
+ assert.equal(free.status,'SUPPORTED')
+ assert.match(free.reason,/10 ms/)
+ const paid=evaluate({query:'CPU time per HTTP request',planTier:'paid'},cfDoc)
+ assert.equal(paid.status,'SUPPORTED')
+ assert.match(paid.reason,/30 seconds/)
+})
+
+test('Vite 7 Node.js compatibility resolves version pins',()=>{
+ const viteDoc={
+  url:'https://vite.dev/blog/announcing-vite7',
+  html:'<main><h1>Vite 7.0 is out!</h1><p>Vite now requires Node.js 20.19+, 22.12+. We have dropped Node.js 18.</p></main>'
+ }
+ assert.equal(evaluate({query:'Vite 7 Node.js version'},viteDoc).status,'NEEDS_CONTEXT')
+ assert.equal(evaluate({query:'Vite 7 Node.js version',runtimeVersion:'20.18.0'},viteDoc).status,'UNSUPPORTED')
+ assert.equal(evaluate({query:'Vite 7 Node.js version',runtimeVersion:'22.11.0'},viteDoc).status,'UNSUPPORTED')
+ assert.equal(evaluate({query:'Vite 7 Node.js version',runtimeVersion:'22.15.1'},viteDoc).status,'SUPPORTED')
+})

@@ -29,6 +29,7 @@
     <button id="produckBtn" type="button">Produck MCP</button>
    </div>
   </div>
+  <div class="tour" id="tour" aria-label="Guided 3-minute judge walkthrough"></div>
   <form id="search">
    <div class="search">
     <span aria-hidden="true">⌕</span>
@@ -44,8 +45,10 @@
     </div>
     <label id="docs" hidden>Search <select id="site"><option value="">All 4 sources</option><option>GitHub</option><option>Vite</option><option>Cloudflare</option><option>GitLab</option></select></label>
     <label hidden id="ownerLabel">GitHub resources <select id="ownership"><option value="unknown">Unknown</option><option value="standard">Standard</option><option value="enterprise">Enterprise Cloud</option></select></label>
+    <label hidden id="tierLabel">Cloudflare tier <select id="planTier"><option value="unknown">Unknown</option><option value="free">Workers Free</option><option value="paid">Workers Paid</option></select></label>
+    <label hidden id="nodeLabel">Node.js version <select id="runtimeVersion"><option value="">Unknown</option><option value="20.18.0">20.18.0 (old)</option><option value="20.19.0">20.19.0+</option><option value="22.11.0">22.11.0 (old)</option><option value="22.15.1">22.15.1 (LTS)</option></select></label>
     <div id="produckBox" hidden>
-     <label>Produck key <input id="produckKey" type="password" autocomplete="off" placeholder="Bearer token (tab memory only)"></label>
+     <label>Produck key <input id="produckKey" type="password" autocomplete="off" placeholder="Optional if server-configured"></label>
      <small id="produckState"></small>
     </div>
     <label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label>
@@ -53,7 +56,7 @@
   </form>
   <div class="row hint">
    <span id="hint">Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.</span>
-   <button id="reset" type="button">↺ Reset</button>
+   <span class="row"><button id="shareBtn" type="button">Copy link</button><button id="reset" type="button">↺ Reset</button></span>
   </div>
   <div class="presets" id="presets" aria-label="Quickstart scenarios"></div>
   <div id="message" role="status" aria-live="polite"></div>
@@ -97,7 +100,7 @@
    <button id="copyLive" type="button">Copy live curl</button>
 
    <h3>Produck MCP multi-service workflow</h3>
-   <p>Connects to <code>https://agentic.tryproduck.com/mcp</code>, discovers matching routes across 55+ APIs via <code>search({ code })</code>, executes via <code>execute({ code })</code> with retries, and packs the evidence under your budget. Uses <code>PRODUCK_API_KEY</code> or an ephemeral <code>x-produck-key</code> header.</p>
+   <p>Connects to <code>https://agentic.tryproduck.com/mcp</code>, discovers matching routes across 55+ APIs via <code>search({ code })</code>, executes via <code>execute({ code })</code> across Tavily, Exa, Firecrawl, Frankfurter, and OSV with retries, and packs the evidence under your budget.</p>
    <pre id="sampleProduck"></pre>
    <button id="copyProduck" type="button">Copy Produck curl</button>
 
@@ -119,11 +122,13 @@
       <tr><td><code>change</code></td><td><code>normal</code> | <code>revised</code> | <code>missing</code> | <code>conflict</code></td><td><code>normal</code></td><td>Fixture snapshot mutation</td></tr>
       <tr><td><code>site</code></td><td><code>""</code> | <code>GitHub</code> | <code>Vite</code> | <code>Cloudflare</code> | <code>GitLab</code></td><td><code>""</code></td><td>Optional source filter in live mode</td></tr>
       <tr><td><code>ownership</code></td><td><code>unknown</code> | <code>standard</code> | <code>enterprise</code></td><td><code>unknown</code></td><td>GitHub Actions resource ownership context</td></tr>
+      <tr><td><code>planTier</code></td><td><code>unknown</code> | <code>free</code> | <code>paid</code></td><td><code>unknown</code></td><td>Cloudflare Workers plan tier context</td></tr>
+      <tr><td><code>runtimeVersion</code></td><td>string (e.g. <code>22.15.1</code>)</td><td><code>""</code></td><td>Node.js version checked against Vite 7 requirements</td></tr>
       <tr><td><code>budget</code></td><td>integer (32–4096)</td><td><code>512</code></td><td>Maximum cl100k_base tokens for evidence packet</td></tr>
      </tbody>
     </table>
    </div>
-   <p class="statuses"><strong>Statuses:</strong> <code>MATCH</code>, <code>EXCEEDS_LIMIT</code>, <code>SUPPORTED</code>, <code>REVIEW</code>, <code>NEEDS_CONTEXT</code>, <code>CONFLICT</code>, <code>BUDGET_TOO_SMALL</code>, <code>INSUFFICIENT_EVIDENCE</code>.</p>
+   <p class="statuses"><strong>Statuses:</strong> <code>MATCH</code>, <code>EXCEEDS_LIMIT</code>, <code>SUPPORTED</code>, <code>UNSUPPORTED</code>, <code>REVIEW</code>, <code>NEEDS_CONTEXT</code>, <code>CONFLICT</code>, <code>BUDGET_TOO_SMALL</code>, <code>INSUFFICIENT_EVIDENCE</code>.</p>
    <p><strong>Error codes:</strong> <code>VALIDATION_ERROR</code> (400), <code>INVALID_JSON</code> (400), <code>AUTH_REQUIRED</code> (401), <code>FORBIDDEN_ORIGIN</code> (403), <code>NOT_FOUND</code> (404), <code>METHOD_NOT_ALLOWED</code> (405), <code>RATE_LIMITED</code> (429), <code>SOURCE_UNAVAILABLE</code> (503).</p>
 
    <h2>Boundaries</h2>

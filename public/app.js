@@ -3,13 +3,12 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const json=x=>esc(JSON.stringify(x,null,2))
 const names=['Starter','Studio','Scale','Launch','Creator','Agency','Solo','Team']
 $('plan').innerHTML=names.map(x=>'<option>'+x+'</option>').join('')
-let mode='fixture',controller,recent=[],last,produckConfigured=false
-const fields=['ownership','billing','change','site','limit','budget','query','plan']
+let mode='fixture',controller,recent=[],last,activeTour=-1
+const fields=['ownership','planTier','runtimeVersion','billing','change','site','limit','budget','query','plan']
 
 fetch('/api/v1/produck/status').then(r=>r.ok?r.json():null).then(s=>{
  if(!s)return
- produckConfigured=!!s.configured
- $('produckState').textContent=produckConfigured?'Server key configured':'Paste key from agentic.tryproduck.com/quickstart'
+ $('produckState').textContent=s.configured?'Server key configured':'Paste key from agentic.tryproduck.com/quickstart'
 }).catch(()=>{})
 
 function input(){
@@ -27,22 +26,41 @@ function switchTo(m){
  $('demo').classList.toggle('on',m==='fixture')
  $('produckBtn').classList.toggle('on',produck)
  $('hint').textContent=produck
-  ?'Produck MCP router • calls search({ code }) and execute({ code }) across seeded APIs.'
+  ?'Produck MCP router • runs search({ code }) + execute({ code }) across Tavily, Exa, Firecrawl, Frankfurter & OSV.'
   :live
-  ?'Live public docs • try changing GitHub resource ownership. Cached up to 2 minutes.'
+  ?'Live public docs • flip GitHub ownership, Cloudflare tier, or Node.js version to test scoped context.'
   :'Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.'
 }
 
-function restore(a){
- switchTo(a.mode)
+function restore(a,tourIdx=-1){
+ activeTour=tourIdx
+ document.querySelectorAll('#tour button').forEach((b,i)=>b.classList.toggle('on',i===activeTour))
+ switchTo(a.mode||'fixture')
  fields.forEach(id=>{if(a[id]!==undefined)$(id).value=a[id]})
  run()
 }
 
 const initial=input()
 $('reset').onclick=$('demo').onclick=()=>restore(initial)
-$('live').onclick=()=>restore({...initial,mode:'live',site:'',ownership:'unknown',query:'GitHub GITHUB_TOKEN rate limit per repository'})
-$('produckBtn').onclick=()=>restore({...initial,mode:'produck',query:'Discover GitHub and weather API routes via Produck MCP'})
+$('live').onclick=()=>restore({...initial,mode:'live',site:'',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})
+$('produckBtn').onclick=()=>restore({...initial,mode:'produck',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})
+
+const tourSteps=[
+ ['1. Headline trap ($9* vs $15)',{...initial}],
+ ['2. Removed note / budget refusal',{...initial,change:'missing'}],
+ ['3. Live Cloudflare tier flip',{...initial,mode:'live',site:'Cloudflare',planTier:'paid',query:'CPU time per HTTP request'}],
+ ['4. Produck MCP (4 APIs + bundle)',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}]
+]
+$('tour').replaceChildren(
+ Object.assign(document.createElement('small'),{textContent:'Guided demo:'}),
+ ...tourSteps.map(([label,cfg],i)=>{
+  const b=document.createElement('button')
+  b.type='button'
+  b.textContent=label
+  b.onclick=()=>restore(cfg,i)
+  return b
+ })
+)
 
 const presets=[
  ['Starter monthly ($15 vs $10)',{...initial}],
@@ -51,9 +69,10 @@ const presets=[
  ['Conflicting rates',{...initial,change:'conflict'}],
  ['Tight budget (64 tok)',{...initial,budget:64}],
  ['Live: GitHub token',{...initial,mode:'live',site:'GitHub',ownership:'unknown',query:'GitHub GITHUB_TOKEN rate limit per repository'}],
- ['Live: Cloudflare CPU',{...initial,mode:'live',site:'Cloudflare',ownership:'unknown',query:'CPU time per HTTP request'}],
- ['Live: Vite 7 Node.js',{...initial,mode:'live',site:'Vite',ownership:'unknown',query:'Vite 7 Node.js version requirements'}],
- ['Produck: Multi-API workflow',{...initial,mode:'produck',query:'Discover GitHub and weather API routes via Produck MCP'}]
+ ['Live: Cloudflare CPU',{...initial,mode:'live',site:'Cloudflare',planTier:'unknown',query:'CPU time per HTTP request'}],
+ ['Live: Vite 7 Node.js',{...initial,mode:'live',site:'Vite',runtimeVersion:'',query:'Vite 7 Node.js version requirements'}],
+ ['Produck: GitHub rate limit',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}],
+ ['Produck: Cloudflare pricing + FX',{...initial,mode:'produck',budget:768,query:'Cloudflare Workers Paid plan USD pricing'}]
 ]
 $('presets').replaceChildren(...presets.map(([label,cfg])=>{
  const b=document.createElement('button')
@@ -63,24 +82,59 @@ $('presets').replaceChildren(...presets.map(([label,cfg])=>{
  return b
 }))
 
+$('shareBtn').onclick=async()=>{
+ const a=input()
+ const p=new URLSearchParams({mode:a.mode,q:a.query,budget:String(a.budget)})
+ if(a.mode==='fixture'){
+  p.set('billing',a.billing);p.set('change',a.change);p.set('limit',String(a.limit))
+ }else{
+  if(a.site)p.set('site',a.site)
+  if(a.ownership!=='unknown')p.set('ownership',a.ownership)
+  if(a.planTier!=='unknown')p.set('planTier',a.planTier)
+  if(a.runtimeVersion)p.set('runtimeVersion',a.runtimeVersion)
+ }
+ const url=location.origin+'/?'+p.toString()
+ try{
+  await navigator.clipboard.writeText(url)
+  $('shareBtn').textContent='Copied ✓'
+  setTimeout(()=>{$('shareBtn').textContent='Copy link'},1600)
+ }catch{history.replaceState(null,'','?'+p.toString())}
+}
+
 $('budget').oninput=()=>$('amount').textContent=$('budget').value
 $('plan').onchange=()=>{$('query').value='What does '+$('plan').value+' cost per month?';run()}
 $('query').oninput=()=>{
  const p=names.find(n=>$('query').value.toLowerCase().split(/\W+/).includes(n.toLowerCase()))
  $('plan').value=p||''
 }
-for(const id of ['ownership','budget','limit','billing','change','site'])$(id).onchange=()=>run()
+for(const id of ['ownership','planTier','runtimeVersion','budget','limit','billing','change','site'])$(id).onchange=()=>run()
 $('search').onsubmit=e=>{e.preventDefault();run()}
+
+function syncUrl(a){
+ const p=new URLSearchParams({mode:a.mode,q:a.query,budget:String(a.budget)})
+ if(a.mode==='fixture'){p.set('billing',a.billing);p.set('change',a.change);p.set('limit',String(a.limit))}
+ else{
+  if(a.site)p.set('site',a.site)
+  if(a.ownership!=='unknown')p.set('ownership',a.ownership)
+  if(a.planTier!=='unknown')p.set('planTier',a.planTier)
+  if(a.runtimeVersion)p.set('runtimeVersion',a.runtimeVersion)
+ }
+ history.replaceState(null,'','?'+p.toString())
+}
 
 async function run(){
  if(!$('search').reportValidity())return
  const a=input()
- $('ownerLabel').hidden=(mode!=='live'&&mode!=='produck')||!/github_token/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='GitHub')
+ const liveOrProd=mode==='live'||mode==='produck'
+ $('ownerLabel').hidden=!liveOrProd||!/github_token/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='GitHub')
+ $('tierLabel').hidden=!liveOrProd||!/cpu/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='Cloudflare')
+ $('nodeLabel').hidden=!liveOrProd||!/node/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='Vite')
  $('amount').textContent=a.budget
+ syncUrl(a)
  controller?.abort()
  const c=controller=new AbortController()
  $('events').innerHTML=$('results').innerHTML=$('elapsed').textContent=''
- $('message').textContent=mode==='produck'?'Connecting to Produck MCP…':'Retrieving evidence…'
+ $('message').textContent=mode==='produck'?'Running Produck MCP search() + execute()…':'Retrieving evidence…'
  try{
   const headers={'Content-Type':'application/json'}
   const pKey=$('produckKey')?.value.trim()
@@ -144,34 +198,49 @@ function renderDiff(prev,curr){
  return '<div class="diff"><small>EVIDENCE CHANGED · PRIOR '+esc(prev.r.status)+' ('+esc(prev.r.fingerprint)+')</small>'+(parts.length?'<p>'+parts.join('<br>')+'</p>':'')+'</div>'
 }
 
+function renderProduckCard(t,r){
+ const p=t.produck
+ if(!p)return ''
+ const badges=(p.usedApis||[]).map(api=>'<span class="tag">'+esc(api)+'</span>').join('')
+ const fxLine=p.fx?'<span class="tag fx">FX 1 '+esc(p.fx.base)+' = ₹'+esc(p.fx.rate)+' ('+esc(p.fx.date)+')</span>':''
+ const tavCompare=p.tavilySnippet
+  ?'<div class="pair"><div><small>TAVILY RAW EXCERPT ('+p.tavilySnippet.tokens+' TOKENS)</small><p>'+esc(p.tavilySnippet.content)+'…</p></div><div><small>CLAUSEKEEP DEPENDENCY BUNDLE ('+r.minimum+' TOKENS)</small><p>'+esc(t.evidence.map(n=>n.text).join(' · ').slice(0,500))+'</p></div></div>'
+  :''
+ return `<article><div class="row"><h2>Produck MCP multi-service composition</h2><small>${esc((p.usedApis||[]).length+' live APIs')}</small></div><div class="tags">${badges}${fxLine}</div>${tavCompare}</article>`
+}
+
 function render(r,a){
  const {trace:t,...agent}=r
  const live=a.mode==='live',produck=a.mode==='produck',nodes=t.evidence,conflictSet=new Set(t.conflicts||[])
  const roleLabel=(n,idx)=>{
   if(conflictSet.has(n.id))return 'conflicting claim'
   if(idx===0)return 'primary match'
-  return n.kind==='header'?'column header':n.kind==='note'?(produck?'discovered routes':'footnote'):n.kind
+  return n.kind==='header'?'column header':n.kind==='note'?(produck&&!t.produck?.tavilySnippet?'discovered routes':'footnote'):n.kind
  }
  const node=(n,idx)=>'<button type="button" class="node '+esc(n.kind)+(conflictSet.has(n.id)?' conflict':'')+'" data-id="'+esc(n.id)+'"><small>'+esc(n.id)+' / '+esc(roleLabel(n,idx))+'</small>'+esc(n.text.slice(0,110))+(n.text.length>110?'…':'')+'</button>'
  const sourceLog=t.sources?.length
-  ?t.sources.map(s=>'<p>'+esc(s.site)+' · '+(s.ok?'Retrieved':'Unavailable')+'</p>').join('')
+  ?t.sources.map(s=>'<p>'+esc(s.site)+' · '+(s.ok?'Retrieved':'Unavailable')+(s.summary?' — '+esc(s.summary):'')+'</p>').join('')
   :'<p>Controlled fixture · Northstar ('+esc(a.change)+')</p>'
  const altLog=t.alternatives?.length
   ?'<p><strong>Other accessible docs:</strong></p>'+t.alternatives.map(x=>'<p>'+esc(x.source)+' ('+esc(x.status)+', score '+x.score+') · '+esc(x.top)+'</p>').join('')
   :''
+ const warnCount=t.safetyWarnings?.length||0
+ const safetyPill='<span class="tag '+(warnCount?'warn':'safe')+'">'+(warnCount?'⚠ '+warnCount+' untrusted directive(s) isolated':'✓ 0 injection markers')+'</span>'
+ const highlightContext=nodes.map(n=>n.kind==='note'||conflictSet.has(n.id)?'<mark>'+esc(n.text)+'</mark>':esc(n.text)).join(' · ')
  $('results').innerHTML=`
  <article class="hero"><div class="row"><small>${produck?'PRODUCK MCP ROUTER':live?'LIVE DOCUMENTATION':'NORTHSTAR / '+esc(a.change.toUpperCase())}</small><span class="pill ${['MATCH','SUPPORTED'].includes(r.status)?'good':''}">${esc(r.status.replaceAll('_',' '))}</span></div>
  <h2>${esc(r.reason)}</h2>
  ${renderDiff(last,{a,r})}
  ${metrics([['Source spans',t.passages],['Packet / budget',(r.packet?r.minimum:'—')+' / '+a.budget],['Full text tokens',t.fullTokens]])}</article>
- <article><div class="row"><h2>Evidence map</h2><small>${nodes.length} selected spans</small></div>
+ ${renderProduckCard(t,r)}
+ <article><div class="row"><h2>Evidence map</h2><span class="row">${safetyPill}<small>${nodes.length} selected spans</small></span></div>
  ${nodes.length?'<div class="graph"><div>'+node(nodes[0],0)+'</div><div>'+nodes.slice(1).map((n,i)=>node(n,i+1)).join('')+'</div></div>':''}
  <div id="inspector"></div>
  ${t.missing.length?'<p>Unresolved links · '+esc(t.missing.join(', '))+'</p>':''}
  <p class="sub">${r.packet?'Included in agent packet':'Diagnostic preview only · no packet returned'} · ${r.minimum} tokens to pack</p>
  ${(live||produck)&&t.fetched?'<a target="_blank" rel="noopener" href="'+esc(r.source)+'">Open source ↗</a> <small>'+esc(t.fetched)+'</small>':''}
  </article>
- <article><h2>Passage vs. complete context</h2><div class="pair"><div><small>TOP PASSAGE</small><p>${esc(t.baseline||'No match')}</p></div><div><small>AGENT PACKET</small><p>${esc(r.packet?nodes.map(n=>n.text).join(' · '):r.status)}</p></div></div>
+ <article><h2>Passage vs. complete context</h2><div class="pair"><div><small>TOP PASSAGE</small><p>${esc(t.baseline||'No match')}</p></div><div><small>AGENT PACKET (QUALIFYING CONTEXT HIGHLIGHTED)</small><p>${r.packet?highlightContext:esc(r.status)}</p></div></div>
  <details><summary>Ranking &amp; source availability</summary>${sourceLog}${altLog}${t.candidates.map(n=>'<p>'+n.score.toFixed(2)+' · '+esc(n.text)+'</p>').join('')}</details>
  <details><summary>Inspect API response</summary><pre>${json(agent)}</pre></details></article>`
  last={a,r}
@@ -185,7 +254,25 @@ function render(r,a){
  document.querySelector('.node')?.click()
 }
 
-run()
+const qp=new URLSearchParams(location.search)
+if(qp.has('q')||qp.has('mode')){
+ const m=qp.get('mode')
+ restore({
+  ...initial,
+  mode:['fixture','live','produck'].includes(m)?m:'fixture',
+  query:qp.get('q')||initial.query,
+  budget:Number(qp.get('budget'))||initial.budget,
+  billing:qp.get('billing')||initial.billing,
+  change:qp.get('change')||initial.change,
+  limit:qp.has('limit')?Number(qp.get('limit')):initial.limit,
+  site:qp.get('site')||'',
+  ownership:qp.get('ownership')||'unknown',
+  planTier:qp.get('planTier')||'unknown',
+  runtimeVersion:qp.get('runtimeVersion')||''
+ })
+}else{
+ run()
+}
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('[data-tab]').forEach(t=>{
@@ -219,7 +306,7 @@ async function lab(){
   ])}</article>
   <article class="scroll"><h2>Independent holdout suite (${h.passed} / ${h.total})</h2><p>Separated from regression catalog: cross-plan isolation, table row-key inheritance, definition lists, broken references, cycles, compatibility vs conflict, and scoped GitHub rules.</p><table><thead><tr><th>Case</th><th>Check</th><th>Status</th><th>Actual</th><th>Time</th></tr></thead><tbody>${h.items.map(i=>'<tr><td>'+esc(i.id)+'</td><td>'+esc(i.label)+'</td><td>'+(i.passed?'✓ PASS':'× FAIL')+'</td><td>'+esc(i.actual)+'</td><td>'+i.ms+' ms</td></tr>').join('')}</tbody></table></article>
   <article class="scroll"><h2>Equal-budget baseline comparison (separated footnotes @ ${bc.budget} tokens)</h2><p>Compares ClauseKeep dependency expansion against a contiguous fixed-window chunk starting at the top match under the same token budget.</p><table><thead><tr><th>Plan</th><th>ClauseKeep tokens</th><th>ClauseKeep complete</th><th>Fixed-window nodes</th><th>Fixed-window complete</th><th>Cross-plan leak</th></tr></thead><tbody>${bc.rows.map(r=>'<tr><td>'+esc(r.plan)+'</td><td>'+r.ckTokens+'</td><td>'+(r.ckComplete?'✓ Yes':'× No')+'</td><td>'+r.fwNodes+'</td><td>'+(r.fwHasNote?'✓ Yes':'× No')+'</td><td>'+(r.fwLeaked?'⚠ Yes':'✓ None')+'</td></tr>').join('')}</tbody></table></article>
-  <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><p>Results cached per instance and budget. Times include local evaluation only.</p><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.required,r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table></article>`
+  <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><p>Results cached per instance and budget. Times include local evaluation only.</p><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.required,r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></article>`
   $('download').disabled=false
  }catch{$('scores').textContent='Benchmark unavailable. Please retry.'}
 }
@@ -233,8 +320,8 @@ $('download').onclick=()=>{
 }
 
 $('sample').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Starter',mode:'fixture',billing:'monthly',limit:10,budget:512})+"'"
-$('sampleLive').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'live',site:'GitHub',ownership:'enterprise',budget:512})+"'"
-$('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/produck/workflow -H 'Content-Type: application/json' -H 'x-produck-key: YOUR_PRODUCK_API_KEY' -d '"+JSON.stringify({query:'Discover GitHub and weather API routes via Produck MCP',budget:512})+"'"
+$('sampleLive').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'CPU time per HTTP request',mode:'live',site:'Cloudflare',planTier:'paid',budget:512})+"'"
+$('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'produck',ownership:'enterprise',budget:512})+"'"
 $('mcp').textContent=location.origin+'/mcp'
 $('sampleMcp').textContent="curl -X POST "+location.origin+"/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '"+JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_evidence',arguments:{query:'Starter',budget:512}}})+"'"
 

@@ -13,7 +13,7 @@ ClauseKeep separates **controlled replay**, **allowlisted live documentation**, 
 - **Controlled Fixture (`mode: "fixture"`)**: Uses an in-memory HTML catalog (`Northstar Subscription pricing`) with deterministic mutations (`normal`, `revised`, `missing`, `conflict`) and billing/limit parameters to test complete evidence bundling, compatible vs. contradictory claim detection, budget enforcement, and refusal behavior.
 - **Live Public Docs (`mode: "live"`)**: Fetches from four fixed, allowlisted public documentation URLs (`GitHub`, `Vite`, `Cloudflare`, `GitLab`) with redirect rejection, transient retry/backoff, login-wall/empty-shell detection, a 2 MB byte cap, an 8.5s timeout, and a 2-minute per-instance cache.
   - Unsupported live queries return `REVIEW` with ranked passages and their resolved context—ClauseKeep does **not** fabricate deterministic answers from arbitrary prose.
-  - Where exact conditions are structurally recoverable—specifically GitHub Actions `GITHUB_TOKEN` per-repository rate limits—ClauseKeep resolves `NEEDS_CONTEXT` vs. `SUPPORTED` based on explicit `ownership` (`standard` vs. `enterprise`).
+  - Where exact conditions are structurally recoverable—GitHub Actions `GITHUB_TOKEN` rate limits (`ownership`: `standard` | `enterprise`), Cloudflare Workers CPU limits (`planTier`: `free` | `paid`), and Vite 7 Node.js requirements (`runtimeVersion`: e.g. `22.15.1`)—ClauseKeep resolves `NEEDS_CONTEXT` vs. `SUPPORTED` / `UNSUPPORTED`.
 - **Produck MCP Router (`mode: "produck"`)**: Connects to `https://agentic.tryproduck.com/mcp` via `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport` with `Authorization: Bearer ...`), dynamically discovers routes across 55+ seeded APIs using `search({ code })`, executes multi-service calls using `execute({ code })` with exponential-backoff retries and clean `401 AUTH_REQUIRED` handling, and packs the returned evidence under the caller's `cl100k_base` token budget.
 
 ## Architecture
@@ -60,7 +60,7 @@ Open `http://localhost:8080`.
 
 ### Decision Statuses
 
-`MATCH` · `EXCEEDS_LIMIT` · `SUPPORTED` · `REVIEW` · `NEEDS_CONTEXT` · `CONFLICT` · `BUDGET_TOO_SMALL` · `INSUFFICIENT_EVIDENCE`
+`MATCH` · `EXCEEDS_LIMIT` · `SUPPORTED` · `UNSUPPORTED` · `REVIEW` · `NEEDS_CONTEXT` · `CONFLICT` · `BUDGET_TOO_SMALL` · `INSUFFICIENT_EVIDENCE`
 
 ### Example Produck MCP Workflow Request
 
@@ -80,6 +80,6 @@ curl -X POST http://localhost:8080/api/v1/produck/workflow \
 
 ## Verification
 
-- `npm run check` and `npm test`: **18 / 18 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
+- `npm run check` and `npm test`: **21 / 21 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Controlled benchmark @ `budget=256`: **30 / 30** regression, **10 / 10** independent holdout, **8 / 8** separated-footnote completeness with **0** cross-plan leaks (vs. **0 / 8** complete and **7 / 8** cross-plan leaks for an equal-budget fixed window).

@@ -1,7 +1,7 @@
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {createHash} from 'node:crypto'
-import {evaluate,tokens} from './engine.js'
+import {evaluate,tokens,detectSafetyWarnings} from './engine.js'
 
 export const DEFAULT_PRODUCK_URL='https://agentic.tryproduck.com/mcp'
 const REQUEST_TIMEOUT_MS=20000
@@ -67,7 +67,7 @@ function buildSearchCode(query){
 
 function buildExecuteCode(query){
  const q=JSON.stringify(query)
- const wantsFx=/\b(usd|inr|eur|gbp|currency|exchange|rate|price|cost|\$)\b/i.test(query)
+ const wantsFx=/\b(usd|inr|eur|gbp|currency|exchange|rate|price|cost|paid|free|\$)\b/i.test(query)
  const pkgMatch=query.match(/\b(express|vite|zod|parse5|js-tiktoken|react|next)\b/i)
  const pkg=pkgMatch?pkgMatch[1].toLowerCase():null
  return `async () => {
@@ -99,6 +99,22 @@ function buildExecuteCode(query){
 }`
 }
 
+function summarizeProduckMeta(discovered,executed,targetUrl,usedApis){
+ const tav0=executed?.tavily?.body?.results?.[0]
+ const tavilySnippet=tav0?{
+  title:tav0.title||'',
+  url:tav0.url||'',
+  content:String(tav0.content||'').slice(0,500),
+  tokens:tokens(tav0.content||'')
+ }:null
+ const exaSources=(executed?.exa?.body?.results||[]).slice(0,3).map(r=>({title:r.title||r.url,url:r.url}))
+ const fxRaw=(executed?.extra||[]).find(x=>x?.status===200&&x?.route_id?.startsWith('frankfurter')&&x?.body?.rate)
+ const fx=fxRaw?{base:fxRaw.body.base,quote:fxRaw.body.quote,rate:fxRaw.body.rate,date:fxRaw.body.date}:null
+ const osvRaw=(executed?.extra||[]).find(x=>x?.status===200&&x?.route_id?.startsWith('osv'))
+ const osv=osvRaw?{vulns:(osvRaw.body?.vulns||[]).length}:null
+ return {providers:discovered?.providers||[],usedApis,targetUrl,tavilySnippet,exaSources,fx,osv}
+}
+
 function toFallbackNodes(discovered,executed,source){
  const nodes=[]
  const add=(kind,text)=>{
@@ -125,7 +141,7 @@ function toFallbackNodes(discovered,executed,source){
  return nodes
 }
 
-export async function runProduckWorkflow({query,token,budget=512,ownership='unknown',endpoint=process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL},emit=()=>{}){
+export async function runProduckWorkflow({query,token,budget=512,ownership='unknown',planTier='unknown',runtimeVersion='',endpoint=process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL},emit=()=>{}){
  const start=performance.now()
  const step=(label,detail)=>emit({label,detail,ms:Math.round(performance.now()-start)})
  if(!token||!String(token).trim()){
@@ -189,8 +205,10 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
 
   const scrapedHtml=executed?.scraped?.body?.data?.html
   const targetUrl=executed?.targetUrl
+  const produckMeta=summarizeProduckMeta(discovered,executed,targetUrl,usedApis)
+
   if(typeof scrapedHtml==='string'&&scrapedHtml.length>100&&targetUrl){
-   const evaluated=evaluate({query,budget,ownership},{html:scrapedHtml,url:targetUrl,fetched:new Date().toISOString()})
+   const evaluated=evaluate({query,budget,ownership,planTier,runtimeVersion},{html:scrapedHtml,url:targetUrl,fetched:new Date().toISOString()})
    if(evaluated.trace.candidates.length&&evaluated.status!=='INSUFFICIENT_EVIDENCE'){
     const extraNotes=(executed?.extra||[]).filter(x=>x?.status===200&&x?.body).map(x=>({
      site:String(x.route_id||'produck').split(':')[0],
@@ -202,7 +220,7 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
      {site:'Produck ('+(usedApis.join(' + ')||'MCP')+')',url:targetUrl,ok:true},
      ...extraNotes
     ]
-    evaluated.trace.produck={providers:discovered?.providers||[],usedApis,targetUrl}
+    evaluated.trace.produck=produckMeta
     step('Parse & pack HTML',evaluated.minimum+' tokens required • '+budget+' allowed')
     step('Evaluate',evaluated.status)
     return evaluated
@@ -236,13 +254,14 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
     evidence,
     missing:[],
     conflicts:[],
+    safetyWarnings:detectSafetyWarnings(evidence),
     candidates:evidence.map(n=>({...n,score:1})),
     baseline:evidence[0]?.text||'',
     passages:evidence.length,
     fullTokens:tokens(evidence.map(n=>n.text).join('\n')),
     fetched:new Date().toISOString(),
     sources:[{site:'Produck MCP ('+(usedApis.join(' + ')||'router')+')',url:targetUrl||endpoint,ok:true}],
-    produck:{providers:discovered?.providers||[],usedApis,targetUrl}
+    produck:produckMeta
    }
   }
  }finally{
