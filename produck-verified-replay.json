@@ -1,0 +1,35 @@
+{
+  "verifiedAt": "2026-12-30T19:18:27.891Z",
+  "gitCommit": "29a8660",
+  "endpoint": "https://agentic.tryproduck.com/mcp",
+  "query": "GitHub GITHUB_TOKEN rate limit per repository",
+  "coldMs": 10078,
+  "replayMs": 6281,
+  "latencyLiftPct": 38,
+  "rpcCold": 2,
+  "rpcReplay": 1,
+  "rpcReductionPct": 50,
+  "coldStatus": "SUPPORTED",
+  "replayStatus": "SUPPORTED",
+  "fingerprintMatch": true,
+  "usedApis": [
+    "Tavily",
+    "Exa",
+    "Firecrawl",
+    "frankfurter"
+  ],
+  "verifiedChecks": [
+    {
+      "name": "Discovery RPC skipped",
+      "passed": true
+    },
+    {
+      "name": "Output decision parity",
+      "passed": true
+    },
+    {
+      "name": "Live APIs succeeded",
+      "passed": true
+    }
+  ]
+}

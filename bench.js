@@ -365,6 +365,150 @@ export function runBattleArena({query='Starter monthly price',budget=256,limit=1
  }
 }
 
+export function runAgentChallenge({query='Starter monthly price',budget=256,limit=10,billing='monthly',profile='general',ownership='unknown',planTier='unknown',runtimeVersion='',excludedNodeIds=[],doc}={}){
+ const ckInput={query,budget,limit,billing,profile,ownership,planTier,runtimeVersion,excludedNodeIds}
+ const evalDoc=doc?.html?doc:undefined
+
+ // Step 1 & 2: Conventional Fixed-Window Retrieval + Independent Decision
+ const tConv0=performance.now()
+ const rawHtml=doc?.html||(
+  '<main><h1>Northstar · Subscription pricing</h1>'+plans.map(([name,a,m],i)=>
+   '<section><h2>'+name+' plan</h2><p>'+name+' costs $'+a+' per month<a href="#term'+i+'">*</a></p>'+
+   '<p>Includes shared dashboards, version history, usage reports, access controls and email support. Try '+name+' in your workspace. Limits apply to shared projects.</p></section>').join('')+
+  '<section><h2>Billing footnotes</h2>'+plans.map(([name,a,m],i)=>
+   '<aside id="term'+i+'">* $'+a+' requires annual billing ($'+a*12+' upfront). Monthly billing costs $'+m+'.</aside>').join('')+'</section></main>'
+ )
+ const source=doc?.url||'fixture:Northstar/normal'
+ const convParsed=parse(rawHtml)
+ const convTop=rank(convParsed,query,{profile})[0]
+ const convNodes=convTop?fixedWindow(convParsed,convTop.id,budget,source):[]
+ const convDecision=evaluateWindowAgent({nodes:convNodes,query,limit,billing,budget,source})
+ const convMs=+(performance.now()-tConv0).toFixed(2)
+
+ // Step 3: ClauseKeep Dependency-Complete Evaluation
+ const tCk0=performance.now()
+ const ck=evaluate(ckInput,evalDoc)
+ const ckMs=+(performance.now()-tCk0).toFixed(2)
+
+ const requiredIds=new Set(ck.trace.evidence.map(n=>n.id))
+ const totalRequired=Math.max(1,requiredIds.size+ck.trace.missing.length)
+ const convRecovered=convNodes.filter(n=>requiredIds.has(n.id)).length
+ const convCompletenessPct=Math.round((convRecovered/totalRequired)*100)
+ const ckCompletenessPct=Math.round((ck.trace.evidence.length/totalRequired)*100)
+
+ const convIds=new Set(convNodes.map(n=>n.id))
+ const missedClauses=ck.trace.evidence.filter(e=>!convIds.has(e.id)&&(e.kind==='note'||e.kind==='header'||e.kind==='cell'))
+ const discoveredExceptions=[]
+ if(ck.trace.matrix){
+  for(const m of ck.trace.matrix){
+   for(const ex of m.exceptions||[])if(!discoveredExceptions.includes(`${m.name}: ${ex}`))discoveredExceptions.push(`${m.name}: ${ex}`)
+  }
+ }
+ for(const n of ck.trace.evidence){
+  if(n.kind==='note'&&!discoveredExceptions.some(x=>x.includes(n.text)))discoveredExceptions.push(n.text)
+ }
+
+ const convTokens=tokens({source,evidence:convNodes})
+ const ckTokens=ck.minimum
+
+ const steps=[
+  {step:1,title:'Both agents retrieve evidence',detail:`Conventional top-window: ${convNodes.length} span(s) (${convTokens} tokens) vs. ClauseKeep graph: ${ck.trace.evidence.length} span(s) (${ckTokens} tokens)`},
+  {step:2,title:'Conventional agent decides independently',detail:`${convDecision.decision} (${convMs} ms)`},
+  {step:3,title:'ClauseKeep extracts conditions & exceptions',detail:discoveredExceptions.length?`${discoveredExceptions.length} governing clause(s)/exception(s) linked`:`Status: ${ck.status} (${ckMs} ms)`},
+  {step:4,title:'Side-by-side verdict & lineage ready',detail:convDecision.status!==ck.status?`Decisions diverged: ${convDecision.status} vs ${ck.status}`:`Both agents returned ${ck.status}`},
+  {step:5,title:'Interactive ablation & completeness telemetry',detail:`Completeness: Conventional ${convCompletenessPct}% vs ClauseKeep ${ckCompletenessPct}%`}
+ ]
+
+ return {
+  query,source:ck.source,budget,limit,billing,
+  excludedNodeIds,
+  fingerprint:ck.fingerprint,
+  steps,
+  conventional:{
+   label:'Conventional Retrieval Agent',
+   status:convDecision.status,
+   decision:convDecision.decision,
+   reason:convDecision.reason,
+   price:convDecision.price,
+   tokens:convTokens,
+   latencyMs:convMs,
+   spansRecovered:convRecovered,
+   totalRequired,
+   completenessPct:convCompletenessPct,
+   evidence:convNodes
+  },
+  clausekeep:{
+   label:'ClauseKeep Dependency Agent',
+   status:ck.status,
+   decision:ck.status,
+   reason:ck.reason,
+   price:ck.price,
+   rate:ck.rate,
+   tokens:ckTokens,
+   packetFits:Boolean(ck.packet),
+   latencyMs:ckMs,
+   spansRecovered:ck.trace.evidence.length,
+   totalRequired,
+   completenessPct:ckCompletenessPct,
+   missing:ck.trace.missing,
+   evidence:ck.trace.evidence,
+   matrix:ck.trace.matrix,
+   exceptions:discoveredExceptions,
+   safetyWarnings:ck.trace.safetyWarnings
+  },
+  comparison:{
+   decisionsDiverged:convDecision.status!==ck.status||convDecision.price!==ck.price,
+   missedClauses:missedClauses.map(m=>({id:m.id,kind:m.kind,text:m.text})),
+   tokenDelta:ckTokens-convTokens,
+   completenessGainPct:ckCompletenessPct-convCompletenessPct
+  },
+  sourceSpans:ck.trace.sourceSpans||[],
+  lineage:ck.trace.lineage||{edges:[],spans:[]},
+  trustReport:ck.trace.trustReport,
+  contradictions:ck.trace.contradictions
+ }
+}
+
+export function buildAuditMarkdown(payload){
+ const ch=payload.challenge||payload
+ const ck=ch.clausekeep||ch
+ const conv=ch.conventional||null
+ const lines=[
+  `# ClauseKeep Evidence Audit Report`,
+  ``,
+  `- **Query:** ${ch.query||'N/A'}`,
+  `- **Source:** ${ch.source||'N/A'}`,
+  `- **Token Budget:** ${ch.budget??'N/A'}`,
+  `- **Evidence Fingerprint (SHA-256 prefix):** \`${ch.fingerprint||'N/A'}\``,
+  `- **ClauseKeep Decision:** **${ck.status}** — ${ck.reason}`,
+  `- **Packet Tokens / Completeness:** ${ck.tokens??ck.minimum??0} tokens · ${ck.completenessPct??100}% complete`,
+  ``
+ ]
+ if(conv){
+  lines.push(
+   `## Conventional vs. ClauseKeep Comparison`,
+   `- **Conventional Agent:** ${conv.decision} (${conv.tokens} tokens, ${conv.latencyMs} ms, ${conv.completenessPct}% completeness)`,
+   `- **ClauseKeep Agent:** ${ck.decision} (${ck.tokens} tokens, ${ck.latencyMs} ms, ${ck.completenessPct}% completeness)`,
+   `- **Missed Clauses by Conventional Agent:** ${ch.comparison?.missedClauses?.length||0}`,
+   ``
+  )
+ }
+ if((ck.exceptions||[]).length){
+  lines.push(`## Discovered Contractual Exceptions & Conditions`,...ck.exceptions.map(e=>`- ${e}`),``)
+ }
+ if((ck.missing||[]).length){
+  lines.push(`## Unresolved / Removed Dependencies`,...ck.missing.map(m=>`- ${m}`),``)
+ }
+ if((ck.evidence||[]).length){
+  lines.push(`## Evidence Spans & Lineage`,...ck.evidence.map(e=>`- \`[${e.id} · ${e.kind}]\` ${e.text} *(refs: ${(e.refs||[]).join(', ')||'none'})*`),``)
+ }
+ if(ch.trustReport){
+  const t=ch.trustReport
+  lines.push(`## Trust Summary`,`- Conditions met: ${t.conditionsSatisfied.met}/${t.conditionsSatisfied.total} · Resolved refs: ${t.resolvedReferences.resolved}/${t.resolvedReferences.total} · Unresolved conflicts: ${t.unresolvedConflicts} · Safety: ${t.safetyStatus}`)
+ }
+ return lines.join('\n')
+}
+
 export function benchmark(budget=256){
  const cases=[]
  for(const [name,a,m] of plans){

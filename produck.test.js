@@ -4,7 +4,7 @@ import express from 'express'
 import {z} from 'zod'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import {runProduckWorkflow,ProduckError} from './produck.js'
+import {runProduckWorkflow,runProduckReplay,getProduckTelemetry,ProduckError} from './produck.js'
 
 process.env.NODE_ENV='test'
 const {app}=await import('./server.js')
@@ -83,6 +83,17 @@ test('Produck workflow requires key, retries transient errors, and runs search +
  const tight=await runProduckWorkflow({query:'GITHUB_TOKEN rate limit',token:'valid-produck-key',budget:32,endpoint})
  assert.equal(tight.status,'BUDGET_TOO_SMALL')
  assert.equal(tight.packet,null)
+
+ const replayed=await runProduckReplay({query:'GITHUB_TOKEN rate limit',token:'valid-produck-key',ownership:'enterprise',budget:512,endpoint})
+ assert.equal(replayed.status,'SUPPORTED')
+ assert.equal(replayed.trace.produck.replayed,true)
+ assert.equal(replayed.trace.produck.rpcCount,1)
+ assert.equal(searchCalls,2)
+ assert.equal(execCalls,3)
+ const telemetry=getProduckTelemetry()
+ assert.ok(telemetry.runtime.replayRuns>=1)
+ assert.ok(telemetry.runtime.rpcSaved>=1)
+ assert.ok(telemetry.runtime.recentReplays[0].verifiedChecks.every(c=>c.passed))
 })
 
 test('REST Produck endpoints enforce auth cleanly without leaking secrets',async t=>{

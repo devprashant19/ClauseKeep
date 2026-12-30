@@ -229,27 +229,27 @@ function selectLiveEntries(input){
  return Object.entries(sites)
 }
 
+export async function resolveByoeDoc(byoe){
+ if(!byoe)return undefined
+ if(byoe.url){
+  const safeUrl=await assertSafePublicUrl(byoe.url)
+  return await read(safeUrl)
+ }
+ if(byoe.format==='markdown'||byoe.format==='csv'||byoe.format==='pdf'){
+  return {html:markdownOrCsvToHtml(byoe.content,byoe.format),url:'byoe:'+byoe.format,fetched:new Date().toISOString()}
+ }
+ return {html:String(byoe.content||''),url:'byoe:html',fetched:new Date().toISOString()}
+}
+
 export async function search(input,emit=()=>{}){
  const start=performance.now()
  const step=(label,detail)=>emit({label,detail,ms:Math.round(performance.now()-start)})
  step('Interpret query',input.query)
 
  if(input.byoe){
-  let doc
-  if(input.byoe.url){
-   const safeUrl=await assertSafePublicUrl(input.byoe.url)
-   step('Select sources','BYOE URL · '+safeUrl)
-   doc=await read(safeUrl)
-   step('Retrieve HTML','Retrieved custom public document')
-  }else if(input.byoe.format==='markdown'||input.byoe.format==='csv'||input.byoe.format==='pdf'){
-   step('Select sources','BYOE · '+input.byoe.format.toUpperCase())
-   doc={html:markdownOrCsvToHtml(input.byoe.content,input.byoe.format),url:'byoe:'+input.byoe.format,fetched:new Date().toISOString()}
-   step('Retrieve HTML','Normalized '+input.byoe.format+' into semantic HTML')
-  }else{
-   step('Select sources','BYOE · HTML snippet')
-   doc={html:String(input.byoe.content||''),url:'byoe:html',fetched:new Date().toISOString()}
-   step('Retrieve HTML','Loaded pasted HTML snapshot')
-  }
+  step('Select sources','BYOE · '+(input.byoe.url||input.byoe.format.toUpperCase()))
+  const doc=await resolveByoeDoc(input.byoe)
+  step('Retrieve HTML','Loaded '+doc.url)
   const winner=evaluate(input,doc)
   winner.trace.sources=[{site:'Bring Your Own Evidence',url:doc.url,ok:true}]
   step('Parse structure',winner.trace.passages+' spans in document')

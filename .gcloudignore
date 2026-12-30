@@ -10,5 +10,6 @@
 !live.js
 !bench.js
 !produck.js
+!produck-verified-replay.json
 !public/
 !public/**

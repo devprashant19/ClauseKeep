@@ -81,4 +81,18 @@ test('health, schema, benchmark, security headers, and error codes',async t=>{
 
  const intel=await (await fetch(base+'/api/v1/produck/intelligence')).json()
  assert.ok(intel.verification.testSuites.length>=7)
+
+ const ch=await (await fetch(base+'/api/v1/challenge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'Starter monthly price',budget:256,limit:10,billing:'monthly'})})).json()
+ assert.equal(ch.conventional.status,'MATCH')
+ assert.equal(ch.clausekeep.status,'EXCEEDS_LIMIT')
+ assert.equal(ch.comparison.decisionsDiverged,true)
+ assert.ok(ch.sourceSpans.length>0)
+
+ const chAbl=await (await fetch(base+'/api/v1/challenge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'Starter monthly price',budget:256,limit:10,billing:'monthly',excludedNodeIds:[ch.clausekeep.evidence.find(n=>n.kind==='note').id]})})).json()
+ assert.equal(chAbl.clausekeep.status,'INSUFFICIENT_EVIDENCE')
+ assert.ok(chAbl.clausekeep.completenessPct<ch.clausekeep.completenessPct)
+
+ const repMd=await (await fetch(base+'/api/v1/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:ch,format:'markdown'})})).text()
+ assert.match(repMd,/# ClauseKeep Evidence Audit Report/)
+ assert.match(repMd,/EXCEEDS_LIMIT/)
 })

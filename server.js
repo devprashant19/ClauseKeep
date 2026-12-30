@@ -3,11 +3,11 @@ import {z} from 'zod'
 import {execFileSync} from 'node:child_process'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import {search,sourcesList,markdownOrCsvToHtml} from './live.js'
-import {benchmark,runBattleArena} from './bench.js'
+import {search,sourcesList,markdownOrCsvToHtml,resolveByoeDoc} from './live.js'
+import {benchmark,runBattleArena,runAgentChallenge,buildAuditMarkdown} from './bench.js'
 import {evaluate} from './engine.js'
 import {analyzeContradictions,DEFAULT_CONFLICT_SCENARIO} from './contradictions.js'
-import {runProduckWorkflow,ProduckError,DEFAULT_PRODUCK_URL,getProduckTelemetry} from './produck.js'
+import {runProduckWorkflow,runProduckReplay,ProduckError,DEFAULT_PRODUCK_URL,getProduckTelemetry} from './produck.js'
 
 if(process.env.NODE_ENV!=='test'){
  try{process.loadEnvFile('.env')}catch{}
@@ -89,7 +89,7 @@ app.use((req,res,next)=>{
  }
  next()
 },(req,res,next)=>{
- if(['/api/v1/search','/api/v1/search/stream','/api/v1/arena'].includes(req.path))return byoeJson(req,res,next)
+ if(['/api/v1/search','/api/v1/search/stream','/api/v1/arena','/api/v1/challenge','/api/v1/report'].includes(req.path))return byoeJson(req,res,next)
  return smallJson(req,res,next)
 })
 
@@ -122,9 +122,12 @@ app.get('/api/v1/schema',(_,res)=>res.json({
   {method:'POST',path:'/api/v1/search'},
   {method:'POST',path:'/api/v1/search/stream'},
   {method:'POST',path:'/api/v1/arena'},
+  {method:'POST',path:'/api/v1/challenge'},
+  {method:'POST',path:'/api/v1/report'},
   {method:'POST',path:'/api/v1/contradictions'},
   {method:'POST',path:'/api/v1/time-machine'},
   {method:'POST',path:'/api/v1/produck/workflow'},
+  {method:'POST',path:'/api/v1/produck/replay'},
   {method:'POST',path:'/mcp'}
  ]
 }))
@@ -157,13 +160,39 @@ app.get('/api/v1/benchmark',(req,res)=>{
  res.json(runs.get(budget))
 })
 
-app.post('/api/v1/arena',(req,res)=>{
+app.post('/api/v1/arena',async(req,res)=>{
  const parsed=schema.partial({query:true}).parse(req.body||{})
  const query=parsed.query||'Starter monthly price'
- const doc=parsed.byoe
-  ?{html:parsed.byoe.format==='html'?String(parsed.byoe.content||''):markdownOrCsvToHtml(parsed.byoe.content||'',parsed.byoe.format),url:'byoe:'+parsed.byoe.format}
-  :undefined
+ const doc=await resolveByoeDoc(parsed.byoe)
  res.json(runBattleArena({query,budget:parsed.budget||256,limit:parsed.limit??10,billing:parsed.billing||'monthly',doc}))
+})
+
+app.post('/api/v1/challenge',async(req,res)=>{
+ const parsed=schema.partial({query:true}).parse(req.body||{})
+ const query=parsed.query||'Starter monthly price'
+ const doc=await resolveByoeDoc(parsed.byoe)
+ res.json(runAgentChallenge({
+  query,
+  budget:parsed.budget||256,
+  limit:parsed.limit??10,
+  billing:parsed.billing||'monthly',
+  profile:parsed.profile||'general',
+  ownership:parsed.ownership||'unknown',
+  planTier:parsed.planTier||'unknown',
+  runtimeVersion:parsed.runtimeVersion||'',
+  excludedNodeIds:parsed.excludedNodeIds||[],
+  doc
+ }))
+})
+
+app.post('/api/v1/report',(req,res)=>{
+ const body=req.body||{}
+ const fmt=body.format==='json'?'json':'markdown'
+ const payload=body.challenge||body
+ if(fmt==='json'){
+  return res.type('application/json').send(JSON.stringify(payload,null,2))
+ }
+ return res.type('text/markdown; charset=utf-8').send(buildAuditMarkdown(payload))
 })
 
 app.post('/api/v1/contradictions',(req,res)=>{
@@ -259,6 +288,16 @@ export async function compact(input,headers={},ip,rawBody=input){
 
 app.post('/api/v1/search',async(req,res)=>res.json(await compact(req.body,req.headers,req.ip)))
 app.post('/api/v1/produck/workflow',async(req,res)=>res.json(await compact({...req.body,mode:'produck'},req.headers,req.ip)))
+app.post('/api/v1/produck/replay',async(req,res)=>{
+ const parsed=schema.parse({...req.body,mode:'produck'})
+ let token=resolveProduckToken(req.headers)
+ if(!token&&demoKey()){
+  reserve(parsed.query,req.ip)
+  token=demoKey()
+ }
+ const result=await runProduckReplay({...parsed,token})
+ res.json({replayed:Boolean(result.trace?.produck?.replayed),rpcCount:result.trace?.produck?.rpcCount??1,result,telemetry:getProduckTelemetry()})
+})
 
 app.post('/api/v1/search/stream',async(req,res)=>{
  const input=schema.parse(req.body)
