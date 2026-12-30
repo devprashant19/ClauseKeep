@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ClauseKeep · Evidence search</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body><header><div class="wrap bar"><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong><a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a></div></header>
+<body><header><div class="wrap bar"><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong><nav><button data-tab="desk" class="on">Workspace</button><button data-tab="lab">Benchmarks</button></nav><a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a></div></header>
 <main class="wrap">
 <section id="desk">
 <div class="row intro"><h1>Evidence explorer</h1><div class="switch"><button id="demo" class="on">Pricing replay</button><button id="live">Live docs</button></div></div>
@@ -12,4 +12,5 @@
 <div id="message" role="status"></div>
 <div class="grid"><div id="results"></div><aside><article><div class="row"><h2>Execution trace</h2><small id="elapsed"></small></div><ol id="events"></ol></article><article><h2>Session history</h2><div id="history"></div></article></aside></div>
 </section>
+<section id="lab" hidden><h1>Benchmark laboratory</h1><p>30 controlled regression cases · Northstar pricing · cl100k_base. These examples test the implemented rules, not general web accuracy.</p><div class="row"><label>Evidence budget <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label><button id="download">Export JSON ↓</button></div><div id="scores"></div></section>
 <footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Evidence-aware search for agents</span></footer></main></body></html>

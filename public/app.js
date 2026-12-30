@@ -97,4 +97,31 @@ function render(r,a){
  document.querySelector('.node')?.click()
 }
 run()
-
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('[data-tab]').forEach(t=>t.classList.toggle('on',t===b))
+ for(const id of ['desk','lab'])$(id).hidden=id!==b.dataset.tab
+ if(b.dataset.tab==='lab')lab()
+})
+let report
+async function lab(){
+ const size=$('size').value
+ $('scores').textContent='Evaluating…'
+ $('download').disabled=true
+ try{
+ const resp=await fetch('/api/v1/benchmark?budget='+size)
+ if(!resp.ok)throw Error()
+ const data=await resp.json()
+ if(size!==$('size').value)return
+ report=data
+ const rows=data.rows
+ $('scores').innerHTML='<article class="hero">'+metrics([['Correct outcomes',data.correct+' / 30'],['Complete decisions',rows.slice(0,26).filter(r=>r.correct).length+' / 26'],['Correct refusals',rows.slice(26).filter(r=>r.correct).length+' / 4']])+'</article><article class="scroll"><h2>Case explorer</h2><p>Results cached per instance and budget. Times include local evaluation only.</p><table><thead><tr>'+['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.required,r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></article>'
+ $('download').disabled=false
+ }catch{$('scores').textContent='Benchmark unavailable. Please retry.'}
+}
+$('size').onchange=lab
+$('download').onclick=()=>{
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+ link.download='clausekeep-'+report.budget+'.json'
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
