@@ -132,7 +132,7 @@
    <p><strong>Error codes:</strong> <code>VALIDATION_ERROR</code> (400), <code>INVALID_JSON</code> (400), <code>AUTH_REQUIRED</code> (401), <code>FORBIDDEN_ORIGIN</code> (403), <code>NOT_FOUND</code> (404), <code>METHOD_NOT_ALLOWED</code> (405), <code>RATE_LIMITED</code> (429), <code>SOURCE_UNAVAILABLE</code> (503).</p>
 
    <h2>Boundaries</h2>
-   <p>Public docs and authorized Produck MCP calls only. Queries and session API keys stay in tab memory and are never persisted. Redirects are rejected on live fetches, responses are capped at 2 MB and cached for two minutes per instance.</p>
+   <p>Public docs and authorized Produck MCP calls only. Share links contain the query. A submitted Produck request passes your key through this service to Produck and shares the query with external providers. Keep sensitive data out of queries. Redirects are rejected on live fetches, responses are capped at 2 MB and cached for two minutes per instance.</p>
    <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">Read the source and tests ↗</a>
   </article>
  </section>

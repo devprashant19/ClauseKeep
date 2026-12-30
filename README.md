@@ -1,5 +1,15 @@
 # ClauseKeep
 
+[Open the dashboard](https://clausekeep-mzvdwt6zcq-el.a.run.app) · [Check a GitHub Actions limit](https://clausekeep-mzvdwt6zcq-el.a.run.app/#mode=live&site=GitHub&q=GITHUB_TOKEN+rate+limit&ownership=enterprise&budget=512) · [API schema](https://clausekeep-mzvdwt6zcq-el.a.run.app/api/v1/schema)
+
+### Try the decision in 60 seconds
+
+1. Open Pricing replay. The Starter headline says $9, but the linked note says $15 for monthly billing. Inspect the yellow footnote.
+2. Click **Test one token short**. The packet disappears. Restore the minimum budget and switch to annual billing.
+3. Remove the footnote. ClauseKeep refuses to return the incomplete packet. Restore it and try revised pricing.
+4. In Live docs, change GitHub resource ownership. The response changes using two limits from the same paragraph.
+5. Compare 64 and 256 tokens in Benchmarks. Export the raw cases. Check the cases where the contiguous window loses the note.
+
 **Evidence-aware search for agents.** ClauseKeep extracts structured HTML passages along with their binding footnotes, headings, table headers/row keys, definition terms, and conflicting claims—measuring the complete evidence bundle against an explicit `cl100k_base` token budget before returning a decision or refusing cleanly.
 
 ## Why ClauseKeep
@@ -14,14 +24,14 @@ ClauseKeep separates **controlled replay**, **allowlisted live documentation**, 
 - **Live Public Docs (`mode: "live"`)**: Fetches from four fixed, allowlisted public documentation URLs (`GitHub`, `Vite`, `Cloudflare`, `GitLab`) with redirect rejection, transient retry/backoff, login-wall/empty-shell detection, a 2 MB byte cap, an 8.5s timeout, and a 2-minute per-instance cache.
   - Unsupported live queries return `REVIEW` with ranked passages and their resolved context—ClauseKeep does **not** fabricate deterministic answers from arbitrary prose.
   - Where exact conditions are structurally recoverable—GitHub Actions `GITHUB_TOKEN` rate limits (`ownership`: `standard` | `enterprise`), Cloudflare Workers CPU limits (`planTier`: `free` | `paid`), and Vite 7 Node.js requirements (`runtimeVersion`: e.g. `22.15.1`)—ClauseKeep resolves `NEEDS_CONTEXT` vs. `SUPPORTED` / `UNSUPPORTED`.
-- **Produck MCP Router (`mode: "produck"`)**: Connects to `https://agentic.tryproduck.com/mcp` via `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport` with `Authorization: Bearer ...`), dynamically discovers routes across 55+ seeded APIs using `search({ code })`, executes multi-service calls using `execute({ code })` with exponential-backoff retries and clean `401 AUTH_REQUIRED` handling, and packs the returned evidence under the caller's `cl100k_base` token budget.
+- **Produck MCP Router (`mode: "produck"`)**: Connects to `https://agentic.tryproduck.com/mcp` via `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport` with `Authorization: Bearer ...`), dynamically discovers routes using the configured Produck router using `search({ code })`, executes multi-service calls using `execute({ code })` once per request with clean `401 AUTH_REQUIRED` handling, and packs the returned evidence under the caller's `cl100k_base` token budget.
 
 ## Architecture
 
 - [indexer.js](indexer.js): `parse5` DOM walker extracting headings, paragraphs, list items, blockquotes, definition lists (`<dl>/<dt>/<dd>`), tables (column headers, `<td>` row-key binding, `colspan` alignment), and footnote anchor links; cycle-safe transitive closure via `expand()`; header/phrase/identifier-aware BM25 ranking via `rank()`.
 - [engine.js](engine.js): `cl100k_base` token metering (`js-tiktoken`), login-wall/empty-shell detection (`isInaccessiblePage()`), dependency completeness checks, compatible vs. contradictory claim comparison, alternative-candidate budget fallback, SHA-256 evidence fingerprinting, and strict decision status evaluation.
 - [live.js](live.js): Allowlisted live retrieval (`GitHub`, `Vite`, `Cloudflare`, `GitLab`) with transient retry/backoff, 2-minute in-memory promise caching, cross-source alternatives, and 8-stage execution trace events.
-- [produck.js](produck.js): Produck MCP client (`https://agentic.tryproduck.com/mcp`) running `search({ code })` + `execute({ code })` with Bearer auth (`PRODUCK_API_KEY` or ephemeral `x-produck-key` header), retries on transient `429`/`5xx`/network errors, and budget-checked evidence packing.
+- [produck.js](produck.js): Produck MCP client (`https://agentic.tryproduck.com/mcp`) running `search({ code })` + `execute({ code })` with Bearer auth (`PRODUCK_API_KEY` or ephemeral `x-produck-key` header), discovery retries on transient `429`/`5xx`/network errors, and budget-checked evidence packing.
 - [bench.js](bench.js):
   - **30-case controlled regression suite** across budgets (`64`, `128`, `256`, `512`) with `p50Ms`/`p95Ms` latency reporting.
   - **10-case curated regression suite** covering separated footnotes with cross-plan isolation, `<td>` row-key table inheritance, `<dl>/<dt>/<dd>` binding, unresolved reference refusal, cycles, compatible vs. contradictory claims, scoped GitHub rules, and alternative candidate fallback.
@@ -41,7 +51,7 @@ npm test
 npm start
 ```
 
-Optional: set `PRODUCK_API_KEY` in the environment (grab a key at `https://agentic.tryproduck.com/quickstart`), or pass `x-produck-key` per request / in the UI `Produck MCP` tab.
+For local development only, set `PRODUCK_API_KEY` in the environment (grab a key at `https://agentic.tryproduck.com/quickstart`), or pass `x-produck-key` per request / in the UI `Produck MCP` tab.
 
 Open `http://localhost:8080`.
 
@@ -74,12 +84,18 @@ curl -X POST http://localhost:8080/api/v1/produck/workflow \
 ## Security & Operational Boundaries
 
 - **No arbitrary URL fetching**: Live mode only fetches the 4 hardcoded documentation URLs (`redirect: 'error'`, 2 MB cap, `text/html` content-type check).
-- **No persistence or leaked credentials**: Queries, session history, and optional `x-produck-key` tokens stay in memory/per-tab and are never logged or stored in a database.
+- **Privacy**: Share links include the query and settings in the fragment. Anyone with a link can read them. A submitted Produck request sends the supplied key through the backend to Produck, and query text can reach downstream providers. Public production requires your own key. The app does not persist query history server-side. Keep sensitive material out of searches.
 - **Hardened HTTP**: Content-Security-Policy, `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, same-origin `POST` enforcement, `8kb` JSON body limit, request/header timeouts, and rate limiting (`429` + `Retry-After`).
 - **Non-root container**: `Dockerfile` uses `node:22-bookworm-slim` running as `USER node` on port `8080` with a built-in `HEALTHCHECK`.
 
 ## Verification
 
-- `npm run check` and `npm test`: **22 / 22 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
+- `npm run check` and `npm test`: **26 / 26 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
-- Controlled benchmark @ `budget=256`: **30 / 30** regression, **10 / 10** independent holdout, **8 / 8** separated-footnote completeness with **0** cross-plan leaks (vs. **0 / 8** complete and **7 / 8** cross-plan leaks for an equal-budget fixed window).
+- Controlled benchmark @ `budget=256`: **30 / 30** regression, **10 / 10** curated checks, **8 / 8** separated-footnote completeness with **0** observed cross-plan leaks (vs. **0 / 8** complete and **7 / 8** cross-plan leaks for an equal-budget fixed window).
+
+## Interpretation
+
+The 256-token run saves 72% across 26 complete pricing packets versus extracted text. Token counts include serialized evidence metadata and exclude the decision envelope. Four missing-reference refusals are excluded from savings. Neither the synthetic fixtures nor the curated checks estimate web-wide accuracy. The baseline starts on the same pricing passage and moves forward through the HTML. The separated-note layout is intentionally challenging for this baseline.
+
+The evidence view summarizes relationships. Inspect each node’s reference IDs for direct dependencies. Live source matching is lexical, version and plan rules are deliberately narrow, and directive warnings are heuristic. The Produck integration runs at query time. It is distinct from replaying a saved development workflow.
