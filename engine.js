@@ -396,6 +396,8 @@ export function evaluate(input,doc={}){
    fetched:doc.fetched,
    constraints,
    matrix,
+   lineage:buildLineage(evidence),
+   sourceSpans:nodes.slice(0,120).map(n=>({id:n.id,kind:n.kind,text:n.text,anchor:n.anchor||null,refs:n.refs,inEvidence:evidence.some(e=>e.id===n.id),excluded:excludedNodeIds.includes(n.id),isPrimary:evidence[0]?.id===n.id})),
    trustReport,
    contradictions:analyzeContradictions(evidence.map(n=>({source,text:n.text}))),
    simulator:buildSimulatorComparison({
