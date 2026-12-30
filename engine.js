@@ -1,0 +1,47 @@
+import {parse,rank,expand} from './indexer.js'
+import {getEncoding} from 'js-tiktoken'
+import {createHash} from 'node:crypto'
+const encoder=getEncoding('cl100k_base')
+export const tokens=x=>encoder.encode(typeof x==='string'?x:JSON.stringify(x),[],[]).length
+export const plans=[
+ ['Starter',9,15],['Studio',18,24],['Scale',39,55],['Launch',6,11],
+ ['Creator',13,19],['Agency',65,80],['Solo',4,7],['Team',29,45]
+]
+export function catalog(change='normal'){
+ return '<main><h1>Northstar · Subscription pricing</h1>'+plans.map(([name,a,m],i)=>
+ '<section><h2>'+name+' plan</h2><p>'+name+' costs $'+a+' per month<a href="#term'+i+'">*</a></p>'+
+ '<p>Includes shared dashboards, version history, usage reports, access controls and email support. Try '+name+' in your workspace. Limits apply to shared projects.</p>'+
+ (change==='missing'?'':'<aside id="term'+i+'">* $'+a+' requires annual billing ($'+a*12+' upfront). Monthly billing costs $'+(change==='revised'?a:m)+'.</aside>')+
+ (change==='conflict'?'<p>'+name+' monthly billing costs $'+(m+4)+'.</p>':'')+'</section>').join('')+'</main>'
+}
+export function evaluate({query,budget=512,limit=10,billing='monthly',change='normal'},doc={}){
+ const html=doc.html??catalog(change),source=doc.url||'fixture:Northstar/'+change
+ const nodes=parse(html),ranked=rank(nodes,query)
+ const plan=doc.html?null:plans.find(([name])=>query.toLowerCase().split(/\W+/).includes(name.toLowerCase()))
+ const top=plan?nodes.find(n=>n.text.startsWith(plan[0]+' costs')):ranked[0]
+ const {bundle,missing}=expand(nodes,top?.id)
+ const conflicts=plan?nodes.filter(n=>n.text.startsWith(plan[0]+' monthly billing costs')):[]
+ const evidence=[...bundle,...conflicts]
+ const packet={source,evidence},minimum=tokens(packet)
+ const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
+ let status='INSUFFICIENT_EVIDENCE',reason='No matching passage with the required support.',price=null
+ if(top&&missing.length)reason='A required reference could not be resolved: '+missing.join(', ')
+ else if(top&&minimum>budget){status='BUDGET_TOO_SMALL';reason='Increase the evidence budget to '+minimum+' tokens.'}
+ else if(top&&doc.html){status='REVIEW';reason='Ranked source passages only. Check applicability before acting.'}
+ else if(plan&&top){
+  if(conflicts.length){status='CONFLICT';reason='Two different monthly rates appear for the same plan.'}
+  else if(billing==='unknown'){status='NEEDS_CONTEXT';reason='Can you commit to annual billing?'}
+  else{
+   const note=bundle.find(n=>n.kind==='note')?.text||''
+   const value=note.match(billing==='monthly'?/Monthly billing costs \$(\d+)/:/\$(\d+) requires annual/)
+   if(value){
+    price=Number(value[1])
+    status=price<=limit?'MATCH':'EXCEEDS_LIMIT'
+    reason='$'+price+'/mo '+(billing==='monthly'?'with monthly billing':'billed annually ($'+price*12+' upfront)')+' is '+(price<=limit?'within':'above')+' your $'+limit+'/mo limit.'
+   }
+  }
+ }else if(top){status='NEEDS_CONTEXT';reason='Specify a Northstar plan in the query.'}
+ const result={status,reason,price,minimum,budget,source,fingerprint,
+  packet:top&&minimum<=budget&&!missing.length?packet:null}
+ return {...result,trace:{evidence,missing,candidates:ranked.slice(0,5),baseline:top?.text||'',passages:nodes.length,fullTokens:tokens(nodes.map(n=>n.text).join('\n')),fetched:doc.fetched}}
+}
