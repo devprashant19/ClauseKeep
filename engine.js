@@ -143,7 +143,7 @@ export function evaluate(input,doc={}){
   billingExplicit=false,limitExplicit=false
  }=input
  const html=doc.html??catalog(change),source=doc.url||'fixture:Northstar/'+change
- const isCustomDoc=Boolean(doc.html)
+ const isCustomDoc=Boolean(doc.html)&&!doc.usePlanRules
  const constraints=interpretQuery(query,{
   billing:billingExplicit?billing:(input.billing?input.billing:'monthly'),
   billingExplicit,
