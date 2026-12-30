@@ -80,7 +80,7 @@ function render(r,a){
  ${diff?'<p>Evidence changed · prior decision '+last.r.status+'</p>':''}
  ${metrics([['Source spans',t.passages],['Packet / budget',(r.packet?r.minimum:'—')+' / '+a.budget],['Full text tokens',t.fullTokens]])}</article>
  <article><div class="row"><h2>Evidence map</h2><small>${nodes.length} selected spans</small></div>
- ${nodes.length?'<div class="graph"><div>'+node(nodes[0])+'</div><div>'+nodes.slice(1).map(node).join('')+'</div>':''}
+ ${nodes.length?'<div class="graph"><div>'+node(nodes[0])+'</div><div>'+nodes.slice(1).map(node).join('')+'</div></div>':''}
  <div id="inspector"></div>
  ${t.missing.length?'<p>Unresolved links · '+esc(t.missing.join(', '))+'</p>':''}
  <p class="sub">${r.packet?'Included in agent packet':'Diagnostic preview only · no packet returned'} · ${r.minimum} tokens to pack</p>
