@@ -26,6 +26,17 @@ ClauseKeep separates **controlled replay**, **allowlisted live documentation**, 
   - Where exact conditions are structurally recoverable—GitHub Actions `GITHUB_TOKEN` rate limits (`ownership`: `standard` | `enterprise`), Cloudflare Workers CPU limits (`planTier`: `free` | `paid`), and Vite 7 Node.js requirements (`runtimeVersion`: e.g. `22.15.1`)—ClauseKeep resolves `NEEDS_CONTEXT` vs. `SUPPORTED` / `UNSUPPORTED`.
 - **Produck MCP Router (`mode: "produck"`)**: Connects to `https://agentic.tryproduck.com/mcp` via `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport` with `Authorization: Bearer ...`), dynamically discovers routes using the configured Produck router using `search({ code })`, executes multi-service calls using `execute({ code })` once per request with clean `401 AUTH_REQUIRED` handling, and packs the returned evidence under the caller's `cl100k_base` token budget.
 
+### Shared demo
+
+Choose **Produck MCP** and press **Search**. This sends the preset through the hosted router and can consume owner credits. Opening a link alone never executes that workflow. A real request can fail if a provider is offline or the demo quota is exhausted. Pricing replay, fixed live docs, and benchmarks work without Produck credentials.
+
+Approved preset strings:
+
+- `GitHub GITHUB_TOKEN rate limit per repository`
+- `Cloudflare Workers Paid plan USD pricing`
+
+Use `GET /api/v1/produck/status` to see availability. The production secret is supplied through Secret Manager as `CLAUSEKEEP_DEMO_SECRET`. Keep keys out of links, commits, logs and screenshots.
+
 ## Architecture
 
 - [indexer.js](indexer.js): `parse5` DOM walker extracting headings, paragraphs, list items, blockquotes, definition lists (`<dl>/<dt>/<dd>`), tables (column headers, `<td>` row-key binding, `colspan` alignment), and footnote anchor links; cycle-safe transitive closure via `expand()`; header/phrase/identifier-aware BM25 ranking via `rank()`.
@@ -90,7 +101,7 @@ curl -X POST http://localhost:8080/api/v1/produck/workflow \
 
 ## Verification
 
-- `npm run check` and `npm test`: **26 / 26 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
+- `npm run check` and `npm test`: **27 / 27 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Controlled benchmark @ `budget=256`: **30 / 30** regression, **10 / 10** curated checks, **8 / 8** separated-footnote completeness with **0** observed cross-plan leaks (vs. **0 / 8** complete and **7 / 8** cross-plan leaks for an equal-budget fixed window).
 
