@@ -99,7 +99,7 @@ function render(r,a){
 run()
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('[data-tab]').forEach(t=>t.classList.toggle('on',t===b))
- for(const id of ['desk','lab'])$(id).hidden=id!==b.dataset.tab
+ for(const id of ['desk','lab','dev'])$(id).hidden=id!==b.dataset.tab
  if(b.dataset.tab==='lab')lab()
 })
 let report
@@ -125,3 +125,6 @@ $('download').onclick=()=>{
  link.download='clausekeep-'+report.budget+'.json'
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
+$('sample').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Starter',mode:'fixture',billing:'monthly',limit:10,budget:512})+"'"
+$('mcp').textContent=location.origin+'/mcp'
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('sample').textContent);$('copy').textContent='Copied ✓'}catch{$('copy').textContent='Select the command above to copy'}}
