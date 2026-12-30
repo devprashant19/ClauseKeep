@@ -1,4 +1,6 @@
 import {parse,rank,expand} from './indexer.js'
+import {interpretQuery,extractOfferCandidates,evaluateConditionalOffers} from './constraints.js'
+import {analyzeContradictions,buildTrustReport} from './contradictions.js'
 import {getEncoding} from 'js-tiktoken'
 import {createHash} from 'node:crypto'
 
@@ -60,50 +62,226 @@ export function detectSafetyWarnings(evidence){
  return warnings
 }
 
-function checkViteNode(version,text){
- const req=text.match(/requires Node\.js ([0-9.]+)\+,\s*([0-9.]+)\+/i)
+function parseSemver(v){
+ const m=String(v||'').trim().match(/^v?(\d+)\.(\d+)(?:\.(\d+))?$/)
+ if(!m)return null
+ return {maj:Number(m[1]),min:Number(m[2])}
+}
+
+function checkViteNode(version,text,source=''){
+ const isV6=/v6\.vite\.dev|announcing-vite6/i.test(source)||/Vite 6 supports Node\.js/i.test(text)
+ if(isV6){
+  if(!version)return {status:'NEEDS_CONTEXT',reason:'Which Node.js version is your environment running (Vite 6 supports Node.js 18, 20, and 22+; Node.js 21 was dropped)?'}
+  const majMatch=String(version||'').trim().match(/^v?(\d+)(?:\.\d+(?:\.\d+)?)?$/)
+  if(!majMatch)return {status:'NEEDS_CONTEXT',reason:'Provide a numeric Node.js version like 18, 20, or 22.'}
+  const maj=Number(majMatch[1])
+  const ok=maj===18||maj===20||maj>=22
+  return ok
+   ?{status:'SUPPORTED',reason:'Node.js '+version+' is supported by Vite 6 (supports 18, 20, and 22+).'}
+   :{status:'UNSUPPORTED',reason:'Node.js '+version+' is not supported by Vite 6 (Node.js 21 and <18 are unsupported).'}
+ }
+ const req=text.match(/requires Node\.js ([0-9]+\.[0-9]+)\+,\s*([0-9]+\.[0-9]+)\+/i)
  if(!req)return null
+ const min20=parseSemver(req[1]),min22=parseSemver(req[2])
+ if(!min20||!min22)return null
  if(!version)return {status:'NEEDS_CONTEXT',reason:'Which Node.js version is your environment running (Vite 7 requires '+req[1]+'+ or '+req[2]+'+)?'}
- const match=/^v?(\d+)\.(\d+)(?:\.(\d+))?$/i.exec(version)
- if(!match)return {status:'NEEDS_CONTEXT',reason:'Provide a numeric Node.js version like 20.19.0 or 22.15.1.'}
- const floors=req.slice(1).map(s=>s.split('.').map(Number))
- if(floors.some(x=>x.length!==2||x.some(n=>!Number.isSafeInteger(n)))||floors[0][0]>=floors[1][0])return null
- const [maj,min]=match.slice(1).map(Number)
- const [[first,firstMinor],[last,lastMinor]]=floors
- const ok=(maj===first&&min>=firstMinor)||(maj===last&&min>=lastMinor)||maj>last
+ const majOnly=String(version).trim().match(/^v?(\d+)$/)
+ if(majOnly&&Number(majOnly[1])<min20.maj){
+  return {status:'UNSUPPORTED',reason:'Node.js '+version+' does not meet Vite 7 requirements ('+req[1]+'+ or '+req[2]+'+).'}
+ }
+ const v=parseSemver(version)
+ if(!v){
+  return {status:'NEEDS_CONTEXT',reason:'Provide a numeric Node.js version like '+req[1]+'.0 or '+req[2]+'.0.'}
+ }
+ const ok=(v.maj===min20.maj&&v.min>=min20.min)||(v.maj===min22.maj&&v.min>=min22.min)||v.maj>min22.maj
  return ok
   ?{status:'SUPPORTED',reason:'Node.js '+version+' satisfies Vite 7 requirements ('+req[1]+'+ or '+req[2]+'+).'}
   :{status:'UNSUPPORTED',reason:'Node.js '+version+' does not meet Vite 7 requirements ('+req[1]+'+ or '+req[2]+'+).'}
 }
 
-export function evaluate({query,budget=512,limit=10,billing='monthly',change='normal',ownership='unknown',planTier='unknown',runtimeVersion=''},doc={}){
+function buildSimulatorComparison({topText,status,reason,price,limit,billing,constraints,evidence}){
+ const headlineMatch=String(topText||'').match(/\$\s*(\d+(?:\.\d+)?)/)
+ const headlinePrice=headlineMatch?Number(headlineMatch[1]):null
+ const effectiveLimit=constraints.maxPrice??limit
+ let stdDecision='Proceed (unverified snippet)',stdReason=topText||'No top snippet'
+ if(headlinePrice!==null&&effectiveLimit!==null){
+  if(headlinePrice<=effectiveLimit){
+   stdDecision='Proceed ($'+headlinePrice+'/mo <= $'+effectiveLimit+')'
+   stdReason='Headline snippet states $'+headlinePrice+'/mo; qualifying terms were not checked.'
+  }else{
+   stdDecision='Reject ($'+headlinePrice+'/mo > $'+effectiveLimit+')'
+  }
+ }else if(status==='UNSUPPORTED'){
+  stdDecision='Proceed (missing qualifier)'
+  stdReason='Top snippet may omit compatibility/feature constraints.'
+ }
+ const ckProceed=['MATCH','SUPPORTED'].includes(status)
+ return {
+  deterministicPolicy:true,
+  standard:{
+   label:'Standard Retrieval (Top Snippet Only)',
+   claim:topText||'No match',
+   advertisedPrice:headlinePrice,
+   decision:stdDecision,
+   reason:stdReason,
+   missedContext:evidence.filter(n=>n.kind==='note'||n.kind==='header').map(n=>n.text)
+  },
+  clauseKeep:{
+   label:'ClauseKeep (Dependency-Complete)',
+   status,
+   actualPrice:price,
+   decision:ckProceed?'Proceed ('+status+')':'Hold / '+status.replaceAll('_',' '),
+   reason
+  }
+ }
+}
+
+export function evaluate(input,doc={}){
+ const {
+  query,budget=512,limit=10,billing='monthly',change='normal',ownership='unknown',
+  planTier='unknown',runtimeVersion='',profile='general',excludedNodeIds=[],
+  billingExplicit=false,limitExplicit=false
+ }=input
  const html=doc.html??catalog(change),source=doc.url||'fixture:Northstar/'+change
- const nodes=parse(html),ranked=rank(nodes,query)
- const wall=doc.html?isInaccessiblePage(nodes,html):false
- const plan=doc.html?null:plans.find(([name])=>query.toLowerCase().split(/\W+/).includes(name.toLowerCase()))
+ const isCustomDoc=Boolean(doc.html)
+ const constraints=interpretQuery(query,{
+  billing:billingExplicit?billing:(input.billing?input.billing:'monthly'),
+  billingExplicit,
+  limit,
+  limitExplicit,
+  runtimeVersion
+ })
+ const effectiveBilling=constraints.billing
+ const effectiveLimit=constraints.maxPrice??limit
+ const nodes=parse(html)
+ const ranked=rank(nodes,query,{profile})
+ const wall=isCustomDoc?isInaccessiblePage(nodes,html):false
+
+ // 1. Universal Multi-Offer / Comparison / Filter Path (works on Northstar AND arbitrary unseen docs!)
+ const offers=wall?[]:extractOfferCandidates(nodes,excludedNodeIds)
+ if(!wall&&(constraints.intent==='compare'||constraints.intent==='filter')&&offers.length>=2){
+  const targetOffers=constraints.intent==='compare'&&constraints.plansMentioned.length>=2
+   ?offers.filter(o=>constraints.plansMentioned.some(p=>p.toLowerCase()===o.name.toLowerCase()))
+   :offers
+  if(targetOffers.length){
+   const matrix=evaluateConditionalOffers(targetOffers,constraints)
+   const eligibleOffers=matrix.filter(m=>m.decision==='ELIGIBLE')
+   const packRows=constraints.intent==='filter'&&eligibleOffers.length?eligibleOffers:matrix
+   const seen=new Set(),evidence=[],missing=[]
+   for(const row of packRows){
+    const offer=targetOffers.find(o=>o.name===row.name)
+    for(const m of offer.missing)if(!missing.includes(m))missing.push(m)
+    for(const ev of offer.evidence){
+     if(!seen.has(ev.id)){seen.add(ev.id);evidence.push(ev)}
+    }
+   }
+   const packet={source,evidence},minimum=tokens(packet)
+   const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
+   const safetyWarnings=detectSafetyWarnings(evidence)
+   let status='REVIEW',reason=''
+   if(missing.length){
+    status='INSUFFICIENT_EVIDENCE'
+    reason='A required reference could not be resolved: '+missing.join(', ')
+   }else if(minimum>budget){
+    status='BUDGET_TOO_SMALL'
+    reason='Increase the evidence budget to '+minimum+' tokens for multi-offer verification.'
+   }else if(constraints.intent==='compare'){
+    const summary=matrix.map(m=>`${m.name}: ${m.price!==null?'$'+m.price+'/mo ('+effectiveBilling+')':m.decision}`).join(' vs ')
+    status='SUPPORTED'
+    reason='Comparison ('+effectiveBilling+'): '+summary+'.'
+   }else{
+    const eligible=matrix.filter(m=>m.decision==='ELIGIBLE')
+    status=eligible.length?'MATCH':'UNSUPPORTED'
+    reason=eligible.length
+     ?`${eligible.length} of ${matrix.length} offers qualify (${eligible.map(e=>`${e.name} $${e.price}/mo`).join(', ')}).`
+     :`0 of ${matrix.length} offers satisfy all constraints (${matrix.map(m=>`${m.name}: ${m.reason}`).slice(0,3).join('; ')}).`
+   }
+   const trustReport=buildTrustReport({evidence,missing,conflicts:[],safetyWarnings,sources:[{site:source,url:source,ok:true}],fetched:doc.fetched,constraints,status})
+   const result={status,reason,price:null,rate:null,minimum,budget,source,fingerprint,
+    packet:!missing.length&&minimum<=budget?packet:null}
+   return {
+    ...result,
+    trace:{
+     evidence,missing,conflicts:[],safetyWarnings,
+     candidates:ranked.slice(0,5),
+     baseline:evidence[0]?.text||'',
+     passages:nodes.length,
+     fullTokens:tokens(nodes.map(n=>n.text).join('\n')),
+     fetched:doc.fetched,
+     constraints,
+     matrix,
+     trustReport,
+     contradictions:analyzeContradictions(evidence.map(n=>({source,text:n.text}))),
+     simulator:buildSimulatorComparison({topText:evidence[0]?.text||'',status,reason,price:null,limit:effectiveLimit,billing:effectiveBilling,constraints,evidence})
+    }
+   }
+  }
+ }
+
+ const plan=isCustomDoc?null:plans.find(([name])=>query.toLowerCase().split(/\W+/).includes(name.toLowerCase()))
  let top=wall?null:(plan?nodes.find(n=>n.text.startsWith(plan[0]+' costs')):ranked[0])
- let {bundle,missing}=expand(nodes,top?.id)
- const conflicts=plan?nodes.filter(n=>n.text.startsWith(plan[0]+' monthly billing costs')):[]
+ let {bundle,missing}=expand(nodes,top?.id,excludedNodeIds)
+
+ // Include sibling feature/body passages inside the same plan section when doing a feature check
+ if(plan&&top&&constraints.intent==='feature_check'){
+  const heading=bundle.find(n=>n.kind==='heading'&&n.text.startsWith(plan[0]))
+  if(heading){
+   for(const n of nodes){
+    if(n.refs.includes(heading.id)&&!bundle.some(b=>b.id===n.id))bundle.push(n)
+   }
+  }
+ }
+
+ const conflicts=plan&&constraints.intent!=='feature_check'?nodes.filter(n=>n.text.startsWith(plan[0]+' monthly billing costs')):[]
  if(top&&!plan&&!missing.length&&tokens({source,evidence:bundle})>budget){
   for(const alt of ranked.slice(1,5)){
-   const next=expand(nodes,alt.id)
+   const next=expand(nodes,alt.id,excludedNodeIds)
    if(!next.missing.length&&tokens({source,evidence:next.bundle})<=budget){
     top=alt;bundle=next.bundle;missing=next.missing;break
    }
   }
  }
+
  const evidence=[...bundle,...conflicts]
  const packet={source,evidence},minimum=tokens(packet)
  const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
  const safetyWarnings=detectSafetyWarnings(evidence)
  let rate=null,status='INSUFFICIENT_EVIDENCE',reason=wall?'Source page appears empty or gated behind login/JavaScript.':'No matching passage with the required support.',price=null
+ let matrix=null
 
  if(top&&missing.length){
   reason='A required reference could not be resolved: '+missing.join(', ')
  }else if(top&&minimum>budget){
   status='BUDGET_TOO_SMALL'
   reason='Increase the evidence budget to '+minimum+' tokens.'
- }else if(top&&doc.html){
+ }else if(top&&constraints.intent==='feature_check'){
+  const combined=evidence.map(n=>n.text).join(' ')
+  const evaluated=evaluateConditionalOffers([{
+   name:plan?plan[0]:'Source',
+   monthlyPrice:null,annualPrice:null,listedPrice:null,annualRequired:false,hasMonthlyOption:true,
+   features:Object.fromEntries(constraints.requiredFeatures.map(f=>{
+    const re=new RegExp(f.replace(/\s+/g,'\\s+'),'i')
+    if(new RegExp('(?:no|without|excludes?|not\\s+include)\\s+'+re.source,'i').test(combined))return [f,false]
+    if(re.test(combined))return [f,true]
+    if(/\bincludes\b/i.test(combined))return [f,false]
+    return [f,null]
+   })),
+   evidence,missing
+  }],{...constraints,maxPrice:null})
+  matrix=evaluated
+  const missingFeats=constraints.requiredFeatures.filter(f=>evaluated[0].features[f]===null)
+  const deniedFeats=constraints.requiredFeatures.filter(f=>evaluated[0].features[f]===false)
+  if(deniedFeats.length){
+   status='UNSUPPORTED'
+   reason=`${evaluated[0].name} does not list ${deniedFeats.join(', ')} in retrieved evidence.`
+  }else if(missingFeats.length){
+   status='INSUFFICIENT_EVIDENCE'
+   reason=`No evidence confirming ${missingFeats.join(', ')} for ${evaluated[0].name}.`
+  }else{
+   status='SUPPORTED'
+   reason=`${evaluated[0].name} includes ${constraints.requiredFeatures.join(', ')}.`
+  }
+ }else if(top&&isCustomDoc){
   status='REVIEW'
   reason='Ranked source passages only. Check applicability before acting.'
   const rates=top.text.match(/^The rate limit for GITHUB_TOKEN is ([0-9,]+) requests per hour per repository\.\s+For requests to resources that belong to a GitHub Enterprise Cloud account, the limit is ([0-9,]+) requests per hour per repository\.$/i)
@@ -118,11 +296,12 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
     reason=rate.toLocaleString('en-US')+' requests/hour per repository for '+(enterprise?'Enterprise Cloud resources.':'standard resources.')
    }
   }else if(source.startsWith('https://developers.cloudflare.com/workers/platform/limits')&&/cpu/i.test(query)){
-   const row=bundle.find(n=>n.kind==='cell'&&/^CPU time per HTTP request$/i.test(n.text))
-   const scoped=label=>bundle.find(n=>n.kind==='cell'&&n.refs.includes(row?.id)&&
-    bundle.some(h=>h.kind==='header'&&h.text===label&&n.refs.includes(h.id)))
-   const freeCell=scoped('Workers Free'),paidCell=scoped('Workers Paid')
-   if(freeCell&&paidCell&&/http/i.test(query)&&!/(cron|scheduled)/i.test(query)){
+   const httpRow=bundle.find(n=>n.kind==='cell'&&/^CPU time per HTTP request$/i.test(n.text))
+   const freeHdr=bundle.find(n=>n.kind==='header'&&/^Workers Free$/i.test(n.text))
+   const paidHdr=bundle.find(n=>n.kind==='header'&&/^Workers Paid$/i.test(n.text))
+   const freeCell=httpRow&&freeHdr?bundle.find(n=>n.kind==='cell'&&n.refs.includes(httpRow.id)&&n.refs.includes(freeHdr.id)):null
+   const paidCell=httpRow&&paidHdr?bundle.find(n=>n.kind==='cell'&&n.refs.includes(httpRow.id)&&n.refs.includes(paidHdr.id)):null
+   if(freeCell&&paidCell){
     if(planTier==='unknown'){
      status='NEEDS_CONTEXT'
      reason='Are you running on Cloudflare Workers Free or Workers Paid?'
@@ -134,12 +313,14 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
      reason='Workers Paid CPU time limit: '+paidCell.text+' per HTTP request.'
     }
    }
-  }else if(source.startsWith('https://vite.dev/blog/announcing-vite7')&&/node/i.test(query)){
-   const viteCheck=checkViteNode(runtimeVersion,top.text)
+  }else if(/vite\.dev\/blog\/announcing-vite/i.test(source)&&/node/i.test(query)){
+   const viteCheck=checkViteNode(constraints.softwarePin?.nodeVersion||runtimeVersion,top.text,source)
    if(viteCheck){
     status=viteCheck.status
     reason=viteCheck.reason
    }
+  }else if(offers.length&&!matrix){
+   matrix=evaluateConditionalOffers(offers,constraints)
   }
  }else if(plan&&top){
   const note=bundle.find(n=>n.kind==='note')?.text||''
@@ -147,21 +328,27 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
   if(realConflict||conflicts.length){
    status='CONFLICT'
    reason='Two different monthly rates appear for the same plan.'
-  }else if(billing==='unknown'){
+  }else if(effectiveBilling==='unknown'){
    status='NEEDS_CONTEXT'
    reason='Can you commit to annual billing?'
   }else{
-   const value=note.match(billing==='monthly'?/Monthly billing costs \$(\d+)/:/\$(\d+) requires annual/)
+   const value=note.match(effectiveBilling==='monthly'?/Monthly billing costs \$(\d+)/:/\$(\d+) requires annual/)
    if(value){
     price=Number(value[1])
-    status=price<=limit?'MATCH':'EXCEEDS_LIMIT'
-    reason='$'+price+'/mo '+(billing==='monthly'?'with monthly billing':'billed annually ($'+price*12+' upfront)')+' is '+(price<=limit?'within':'above')+' your $'+limit+'/mo limit.'
+    status=price<=effectiveLimit?'MATCH':'EXCEEDS_LIMIT'
+    reason='$'+price+'/mo '+(effectiveBilling==='monthly'?'with monthly billing':'billed annually ($'+price*12+' upfront)')+' is '+(price<=effectiveLimit?'within':'above')+' your $'+effectiveLimit+'/mo limit.'
    }
   }
  }else if(top){
   status='NEEDS_CONTEXT'
-  reason='Specify a Northstar plan in the query.'
+  reason='Specify a Northstar plan or condition in the query.'
  }
+
+ const trustReport=buildTrustReport({
+  evidence,missing,conflicts,safetyWarnings,
+  sources:[{site:source,url:source,ok:true}],
+  fetched:doc.fetched,constraints,status
+ })
 
  const result={status,reason,price,rate,minimum,budget,source,fingerprint,
   packet:top&&minimum<=budget&&!missing.length?packet:null}
@@ -176,7 +363,14 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
    baseline:top?.text||'',
    passages:nodes.length,
    fullTokens:tokens(nodes.map(n=>n.text).join('\n')),
-   fetched:doc.fetched
+   fetched:doc.fetched,
+   constraints,
+   matrix,
+   trustReport,
+   contradictions:analyzeContradictions(evidence.map(n=>({source,text:n.text}))),
+   simulator:buildSimulatorComparison({
+    topText:top?.text||'',status,reason,price,limit:effectiveLimit,billing:effectiveBilling,constraints,evidence
+   })
   }
  }
 }

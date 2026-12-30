@@ -1,7 +1,18 @@
 import {parse as read} from 'parse5'
 
 const STOP=new Set(['the','for','of','what','how','is','an','does','can','to','it','with','and','my','in','per','on','are','at','by','or','as','be'])
-const words=s=>s.toLowerCase().match(/[\p{L}\d]+/gu)?.filter(w=>w.length>1&&!STOP.has(w))||[]
+export const words=s=>s.toLowerCase().match(/[\p{L}\d]+/gu)?.filter(w=>w.length>1&&!STOP.has(w))||[]
+
+const PROFILE_TERMS={
+ general:[],
+ developer:['node','version','runtime','api','rate','limit','token','github','vite','sdk','endpoint','cpu','ms','timeout'],
+ finance:['price','cost','billing','annual','monthly','upfront','usd','inr','eur','fee','discount','plan','limit'],
+ operations:['cpu','memory','timeout','sla','uptime','availability','concurrent','limit','cron','worker','latency','rate'],
+ research:['source','date','citation','published','version','study','evidence','comparison','footnote','note','conflict'],
+ procurement:['annual','commitment','contract','enterprise','sso','support','sla','compliance','terms','billing','restriction']
+}
+
+const QUALIFYING_LINK_RE=/^(see\s+(?:full\s+)?(?:terms|details|notes?|conditions?|restrictions?|limits?|more|pricing|footnote)|learn\s+more|view\s+terms|terms(?:\s+apply)?|details|footnote|note|conditions?|exceptions?|restrictions?)$/i
 
 export function parse(html){
  const root=read(html),head=[],nodes=[],ids=new Map()
@@ -15,22 +26,33 @@ export function parse(html){
   for(const c of children(e)){const x=find(c,tag,d+1);if(x)return x}
  }
 
- function walk(e,depth,table,dl,pendingAnchors=[]){
+ function addAnchorId(anchor,id){
+  if(!anchor)return
+  const arr=ids.get(anchor)||[]
+  if(!arr.includes(id))arr.push(id)
+  ids.set(anchor,arr)
+ }
+
+ function walk(e,depth,table,dl,inheritedAnchors=[],inNote=false){
   if(depth>70||nodes.length>=2500)return
   const tag=e.tagName||'',kids=children(e),anchor=attr(e,'id')
-  const anchors=anchor?[...pendingAnchors,anchor]:pendingAnchors
+  const anchors=anchor?[...new Set([...inheritedAnchors,anchor])]:inheritedAnchors
+  const noteCtx=inNote||tag==='aside'||attr(e,'role')==='note'
   if(tag==='table')table={cols:[],n:0,row:null,i:0,cells:[],rowKeyTd:false}
   if(tag==='dl')dl={term:null}
   if(tag==='tr'&&table){
    table.row=null;table.i=0;table.n=(table.n||0)+1;table.cells=[];table.rowKeyTd=false
   }
-  const isContainer=['aside','li','blockquote'].includes(tag)&&kids.some(c=>['p','ul','ol','blockquote'].includes(c.tagName))
-  if(!/^(h[1-6]|p|li|th|td|aside|dd|dt|blockquote)$/.test(tag)||isContainer){
+  const isContainer=['aside','li','blockquote','details','div','section','article'].includes(tag)&&
+   (!/^(h[1-6]|p|li|th|td|aside|dd|dt|blockquote)$/.test(tag)||kids.some(c=>/^(p|ul|ol|blockquote|h[1-6]|table|dl|aside|div)$/.test(c.tagName)))
+  if(!/^(h[1-6]|p|li|th|td|aside|dd|dt|blockquote|summary)$/.test(tag)||isContainer){
+   // Keep container anchor across ALL children of an anchored note/aside/details/div, not only the first child.
+   const keepForAll=['aside','details','blockquote','dd','li'].includes(tag)&&anchors.length>0
    let carry=anchors
    for(const child of kids){
     const before=nodes.length
-    walk(child,depth+1,table,dl,carry)
-    if(nodes.length>before)carry=[]
+    walk(child,depth+1,table,dl,carry,noteCtx)
+    if(!keepForAll&&nodes.length>before)carry=[]
    }
    if(tag==='tr'&&table&&table.rowKeyTd&&table.row&&table.cells.length>1&&table.cells.length<=6){
     const rowNode=nodes.find(n=>n.id===table.row)
@@ -47,19 +69,31 @@ export function parse(html){
   if(table&&['th','td'].includes(tag))table.i+=span
 
   const links=[]
+  const describedBy=attr(e,'aria-describedby')
+  if(describedBy){
+   for(const dId of describedBy.split(/\s+/).filter(Boolean))links.push('#'+dId)
+  }
+
   function collect(n,d){
    if(d>70)return ''
    if(n.nodeName==='#text')return n.value
+   const db=attr(n,'aria-describedby')
+   if(db)for(const dId of db.split(/\s+/).filter(Boolean))links.push('#'+dId)
    const s=children(n).map(c=>collect(c,d+1)).join('')
    const href=attr(n,'href')
-   if(n.tagName==='a'&&href?.startsWith('#')&&(/^[*†‡\d\[\]]+$/.test(s.trim())||n.parentNode?.tagName==='sup'))links.push(href)
+   if(n.tagName==='a'&&href?.startsWith('#')){
+    const label=s.trim()
+    const isRef=/^[*†‡§¶\d\[\]()]+$|^\[[a-z0-9_-]{1,24}\]$/i.test(label)||n.parentNode?.tagName==='sup'||attr(n,'role')==='doc-noteref'||QUALIFYING_LINK_RE.test(label)
+    if(isRef)links.push(href)
+   }
    return s
   }
+
   const text=collect(e,0).replace(/\s+/g,' ').trim()
   if(!text||text.length>6000)return
 
   const id='s'+(nodes.length+1)
-  for(const a of anchors)if(!ids.has(a))ids.set(a,id)
+  for(const a of anchors)addAnchorId(a,id)
   const heading=/^h[1-6]$/.test(tag)
   if(heading)head.length=+tag[1]-1
   if(tag==='dt'&&dl)dl.term=id
@@ -83,21 +117,39 @@ export function parse(html){
     table.cells.push(id)
    }
   }
-  nodes.push({id,kind:heading?'heading':tag==='th'?'header':tag==='td'?'cell':tag==='aside'?'note':'passage',text,anchor:anchors[0],refs:[...new Set([...head,...links].filter(Boolean))]})
+  const kind=heading?'heading':tag==='th'?'header':tag==='td'?'cell':noteCtx?'note':'passage'
+  nodes.push({id,kind,text,anchor:anchors[0],refs:[...new Set([...head,...links].filter(Boolean))]})
   if(heading)head.push(id)
  }
 
  walk(find(root,'main')||root,0,null,null)
- for(const node of nodes)node.refs=node.refs.map(r=>r.startsWith('#')?ids.get(r.slice(1))||r:r)
+ for(const node of nodes){
+  const resolved=[]
+  for(const r of node.refs){
+   if(r.startsWith('#')){
+    const targets=ids.get(r.slice(1))
+    if(targets&&targets.length)resolved.push(...targets)
+    else resolved.push(r)
+   }else{
+    resolved.push(r)
+   }
+  }
+  node.refs=[...new Set(resolved)]
+ }
  return nodes
 }
 
-export function expand(nodes,start){
+export function expand(nodes,start,excludedIds=[]){
  if(!start)return {bundle:[],missing:[]}
+ const excluded=new Set(excludedIds)
  const map=new Map(nodes.map(n=>[n.id,n])),seen=new Set(),missing=[],bundle=[]
  function visit(id){
   if(!id||seen.has(id))return
   seen.add(id)
+  if(excluded.has(id)){
+   missing.push(id+' (removed)')
+   return
+  }
   const n=map.get(id)
   if(!n){missing.push(id);return}
   bundle.push(n)
@@ -107,14 +159,15 @@ export function expand(nodes,start){
  return {bundle,missing}
 }
 
-export function rank(nodes,query){
+export function rank(nodes,query,{profile='general'}={}){
  const terms=[...new Set(words(query))]
  if(!terms.length)return []
+ const profileTerms=new Set(PROFILE_TERMS[profile]||[])
  const bigrams=[]
  for(let i=0;i<terms.length-1;i++)bigrams.push(terms[i]+' '+terms[i+1])
  const exactTokens=(query.match(/[A-Za-z0-9_.-]{3,}/g)||[]).filter(t=>/[_.]/.test(t)||/[A-Z]{2,}/.test(t)).map(t=>t.toLowerCase())
  const map=new Map(nodes.map(n=>[n.id,n]))
- const rows=nodes.filter(n=>['passage','cell'].includes(n.kind)).map(n=>{
+ const rows=nodes.filter(n=>['passage','cell','note'].includes(n.kind)).map(n=>{
   const direct=words(n.text)
   const context=n.refs.flatMap(id=>{
    const ref=map.get(id)
@@ -136,6 +189,10 @@ export function rank(nodes,query){
    const joined=direct.join(' ')
    for(const bg of bigrams)if(joined.includes(bg))score+=1.1
    for(const ex of exactTokens)if(lower.includes(ex))score+=1.5
+   if(profileTerms.size){
+    const pHits=direct.filter(w=>profileTerms.has(w)).length
+    score+=Math.min(1.2,pHits*0.25)
+   }
    if(n.text.length<90&&(/:\s*$/.test(n.text)||/^(for more information|see\s)/i.test(n.text)))score*=0.55
   }
   return {...n,score}

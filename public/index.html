@@ -3,7 +3,7 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>ClauseKeep · Evidence search</title>
+ <title>ClauseKeep · Evidence-aware search &amp; verification</title>
  <link rel="stylesheet" href="style.css">
  <script defer src="app.js"></script>
 </head>
@@ -11,133 +11,239 @@
 <header>
  <div class="wrap bar">
   <strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong>
-  <nav role="tablist" aria-label="Primary views">
-   <button role="tab" aria-selected="true" data-tab="desk" class="on">Workspace</button>
-   <button role="tab" aria-selected="false" data-tab="lab">Benchmarks</button>
-   <button role="tab" aria-selected="false" data-tab="dev">Developers</button>
-  </nav>
-  <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a>
+  <span class="subhead">Deep Research Analyst · Produck MCP</span>
+  <span class="row hdr-actions">
+   <button id="themeBtn" type="button" aria-label="Toggle dark or light theme">☾ Dark</button>
+   <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a>
+  </span>
  </div>
 </header>
-<main class="wrap">
- <section id="desk">
-  <div class="row intro">
-   <h1>Evidence explorer</h1>
-   <div class="switch" role="group" aria-label="Data source mode">
-    <button id="demo" class="on" type="button">Pricing replay</button>
-    <button id="live" type="button">Live docs</button>
-    <button id="produckBtn" type="button">Produck MCP</button>
-   </div>
-  </div>
-  <div class="tour" id="tour" aria-label="Guided 3-minute judge walkthrough"></div>
-  <form id="search">
-   <div class="search">
-    <span aria-hidden="true">⌕</span>
-    <input aria-label="Search query" id="query" maxlength="240" required minlength="2" value="What does Starter cost per month?">
-    <button class="primary" id="run" type="submit">Search ↗</button>
-   </div>
-   <div class="controls">
-    <div id="sim">
-     <label>Plan <select id="plan"></select></label>
-     <label>Billing <select id="billing"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="unknown">Unknown</option></select></label>
-     <label>Limit $<input id="limit" type="number" value="10" min="0" max="100000"></label>
-     <label>Snapshot <select id="change"><option value="normal">Original</option><option value="revised">Revised</option><option value="missing">Note removed</option><option value="conflict">Conflicting</option></select></label>
-    </div>
-    <label id="docs" hidden>Search <select id="site"><option value="">All 4 sources</option><option>GitHub</option><option>Vite</option><option>Cloudflare</option><option>GitLab</option></select></label>
-    <label hidden id="ownerLabel">GitHub resources <select id="ownership"><option value="unknown">Unknown</option><option value="standard">Standard</option><option value="enterprise">Enterprise Cloud</option></select></label>
-    <label hidden id="tierLabel">Cloudflare tier <select id="planTier"><option value="unknown">Unknown</option><option value="free">Workers Free</option><option value="paid">Workers Paid</option></select></label>
-    <label hidden id="nodeLabel">Node.js version <select id="runtimeVersion"><option value="">Unknown</option><option value="20.18.0">20.18.0 (old)</option><option value="20.19.0">20.19.0+</option><option value="22.11.0">22.11.0 (old)</option><option value="22.15.1">22.15.1 (LTS)</option></select></label>
-    <div id="produckBox" hidden>
-     <label>Produck key <input id="produckKey" type="password" autocomplete="off" placeholder="Optional for demo presets"></label>
-     <small id="produckState"></small>
-    </div>
-    <label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label>
-   </div>
-  </form>
-  <div class="row hint">
-   <span id="hint">Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.</span>
-   <span class="row"><button id="shareBtn" type="button">Copy link</button><button id="reset" type="button">↺ Reset</button></span>
-  </div>
-  <details style="margin:0 0 14px"><summary>Explore all 10 scenarios</summary><div class="presets" id="presets" aria-label="Quickstart scenarios"></div></details>
-  <div id="message" role="status" aria-live="polite"></div>
-  <div class="grid">
-   <div id="results"></div>
-   <aside>
-    <article>
-     <div class="row"><h2>Execution trace</h2><small id="elapsed"></small></div>
-     <ol id="events"></ol>
-    </article>
-    <article>
-     <h2>Session history</h2>
-     <div id="history"><p class="sub">Recent queries in this tab appear here.</p></div>
-    </article>
-   </aside>
-  </div>
- </section>
 
- <section id="lab" hidden>
-  <h1>Benchmark laboratory</h1>
-  <p>30 controlled regression cases + 10 curated edge cases + separated-footnote equal-budget baseline · cl100k_base. These examples test the implemented rules, not general web accuracy.</p>
-  <div class="row">
-   <label>Evidence budget <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label>
-   <button id="download" type="button">Export JSON ↓</button>
+<div class="wrap shell">
+ <aside class="sidebar" aria-label="Primary navigation">
+  <div class="nav-group">
+   <small>EXPLORE</small>
+   <button data-view="studio" class="on" type="button">Search Studio</button>
+   <button data-view="simulator" type="button">Decision Simulator</button>
+   <button data-view="byoe" type="button">Bring Your Own Evidence</button>
+   <button data-view="xray" type="button">Evidence X-Ray</button>
+   <button data-view="timeline" type="button">Time Machine</button>
+   <button data-view="contradictions" type="button">Contradictions</button>
   </div>
-  <div id="scores"></div>
- </section>
+  <div class="nav-group">
+   <small>EVALUATION</small>
+   <button data-view="arena" type="button">Search Arena</button>
+   <button data-view="lab" type="button">Benchmarks</button>
+  </div>
+  <div class="nav-group">
+   <small>DEVELOPERS &amp; PROOF</small>
+   <button data-view="dev" type="button">API &amp; MCP</button>
+   <button data-view="produckIntel" type="button">Produck Intelligence</button>
+  </div>
+ </aside>
 
- <section id="dev" hidden>
-  <h1>Connect an agent</h1>
-  <article>
-   <h2>REST · POST /api/v1/search</h2>
-   <p>Send JSON with a query. Choose <code>fixture</code>, <code>live</code>, or <code>produck</code>. Only the evidence packet counts toward the token budget. The decision envelope is separate.</p>
-   <pre id="sample"></pre>
+ <main class="main-pane">
+  <section id="studioView">
+   <div class="row intro">
+    <div>
+     <h1>Search Studio</h1>
+     <p class="sub">Verify claims, governing footnotes, conditional constraints, and version pins under an exact token budget.</p>
+    </div>
+    <div class="switch" role="group" aria-label="Data source mode">
+     <button id="demo" class="on" type="button">Pricing replay</button>
+     <button id="live" type="button">Live docs</button>
+     <button id="produckBtn" type="button">Produck MCP</button>
+    </div>
+   </div>
+
+   <div class="tour" id="tour" aria-label="Guided 3-minute judge walkthrough"></div>
+
+   <form id="search">
+    <div class="search">
+     <span aria-hidden="true">⌕</span>
+     <input aria-label="Search query" id="query" maxlength="240" required minlength="2" value="What does Starter cost per month?">
+     <button class="primary" id="run" type="submit">Search ↗</button>
+    </div>
+    <div class="controls">
+     <div id="sim">
+      <label>Plan <select id="plan"></select></label>
+      <label>Billing <select id="billing"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="unknown">Unknown</option></select></label>
+      <label>Limit $<input id="limit" type="number" value="10" min="0" max="100000"></label>
+      <label>Snapshot <select id="change"><option value="normal">Original</option><option value="revised">Revised</option><option value="missing">Note removed</option><option value="conflict">Conflicting</option></select></label>
+     </div>
+     <label id="docs" hidden>Source <select id="site"><option value="">All 4 sources</option><option>GitHub</option><option>Vite</option><option>Cloudflare</option><option>GitLab</option></select></label>
+     <label hidden id="ownerLabel">GitHub resources <select id="ownership"><option value="unknown">Unknown</option><option value="standard">Standard</option><option value="enterprise">Enterprise Cloud</option></select></label>
+     <label hidden id="tierLabel">Cloudflare tier <select id="planTier"><option value="unknown">Unknown</option><option value="free">Workers Free</option><option value="paid">Workers Paid</option></select></label>
+     <label hidden id="nodeLabel">Node.js version <select id="runtimeVersion"><option value="">Unknown</option><option value="18.20.0">18.20.0</option><option value="20.18.0">20.18.0</option><option value="20.19.0">20.19.0+</option><option value="22.11.0">22.11.0</option><option value="22.15.1">22.15.1 (LTS)</option></select></label>
+     <div id="produckBox" hidden>
+      <label>Produck key <input id="produckKey" type="password" autocomplete="off" placeholder="Optional for shared presets"></label>
+      <small id="produckState"></small>
+     </div>
+     <label>Profile <select id="profile"><option value="general">General</option><option value="developer">Developer</option><option value="finance">Finance</option><option value="operations">Operations</option><option value="research">Research</option><option value="procurement">Procurement</option></select></label>
+     <label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label>
+    </div>
+   </form>
+
+   <div class="row hint">
+    <span id="hint">Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.</span>
+    <span class="row"><button id="shareBtn" type="button">Copy link</button><button id="reset" type="button">↺ Reset</button></span>
+   </div>
+   <div class="presets" id="presets" aria-label="Quickstart scenarios"></div>
+   <div id="message" role="status" aria-live="polite"></div>
+
+   <div id="activeByoeBanner" class="banner" hidden></div>
+
+   <div class="grid">
+    <div id="results"></div>
+    <aside>
+     <article>
+      <div class="row"><h2>Execution trace</h2><small id="elapsed"></small></div>
+      <ol id="events"></ol>
+     </article>
+     <article id="trustCard">
+      <h2>Agent trust report</h2>
+      <div id="trustBody"><p class="sub">Run a query to inspect structural completeness and citations.</p></div>
+     </article>
+     <article>
+      <h2>Session history</h2>
+      <div id="history"><p class="sub">Recent queries in this tab appear here.</p></div>
+     </article>
+    </aside>
+   </div>
+  </section>
+
+  <section id="simulatorView" hidden>
+   <h1>Agent Decision Simulator</h1>
+   <p class="sub">Split-screen deterministic comparison using actual retrieval outputs from the current query. Adjust controls or remove a footnote in X-Ray to see the two agents diverge.</p>
+   <div id="simulatorOut"></div>
+  </section>
+
+  <section id="byoeView" hidden>
+   <h1>Bring Your Own Evidence</h1>
+   <p class="sub">Test ClauseKeep on unseen documents we have never programmed for: paste HTML, Markdown, CSV tables, or fetch a safe public HTTPS URL.</p>
+   <article>
+    <div class="row actions">
+     <button id="byoePresetHosting" type="button">Load Hosting Providers Example</button>
+     <button id="byoePresetMarkdown" type="button">Load Markdown Footnote Example</button>
+     <button id="byoePresetCsv" type="button">Load CSV Table Example</button>
+     <button id="byoeClear" type="button">Clear BYOE (return to normal)</button>
+    </div>
+    <div class="byoe-grid">
+     <label>Input format
+      <select id="byoeFormat">
+       <option value="html">HTML</option>
+       <option value="markdown">Markdown</option>
+       <option value="csv">CSV table</option>
+       <option value="url">Public HTTPS URL</option>
+      </select>
+     </label>
+     <label>Question / constraints
+      <input id="byoeQuery" type="text" maxlength="240" value="Find a hosting provider under $20 monthly that supports custom domains, has a free SSL certificate and doesn't require annual billing">
+     </label>
+    </div>
+    <div id="byoeUrlBox" hidden>
+     <label>Public HTTPS URL <input id="byoeUrl" type="url" placeholder="https://example.org/pricing"></label>
+    </div>
+    <div id="byoeContentBox">
+     <label>Document content <textarea id="byoeContent" rows="9" placeholder="Paste HTML, Markdown, or CSV here..."></textarea></label>
+    </div>
+    <div class="row actions">
+     <button id="byoeRun" class="primary" type="button">Evaluate My Document ↗</button>
+    </div>
+   </article>
+   <div id="byoeResult"></div>
+  </section>
+
+  <section id="xrayView" hidden>
+   <h1>Evidence Dependency X-Ray</h1>
+   <p class="sub">Inspect every span, its token cost, and its outgoing edges. Click <strong>Remove span</strong> on any footnote or header to watch the live agent decision recalculate.</p>
+   <div id="xrayOut"></div>
+  </section>
+
+  <section id="timelineView" hidden>
+   <h1>Evidence Time Machine</h1>
+   <p class="sub">Watch a headline price stay identical while its governing qualification shifts—and verify whether an agent's earlier evidence fingerprint is still valid.</p>
+   <article>
+    <div class="row actions">
+     <label>Plan <select id="tmPlan"><option>Starter</option><option>Studio</option><option>Scale</option><option>Team</option></select></label>
+     <label>Limit $<input id="tmLimit" type="number" value="10" min="0" max="1000"></label>
+     <label>Prior fingerprint <input id="tmFp" type="text" placeholder="Optional SHA-256 prefix"></label>
+     <button id="tmRun" class="primary" type="button">Inspect Timeline ↗</button>
+    </div>
+   </article>
+   <div id="timelineOut"></div>
+  </section>
+
+  <section id="contradictionsView" hidden>
+   <h1>Contradiction Intelligence</h1>
+   <p class="sub">Distinguishes compatible billing periods, outdated promotions, unverified external summaries, and direct contradictions using source precedence.</p>
+   <article>
+    <div class="row actions">
+     <button id="contraRun" class="primary" type="button">Analyze Multi-Source Claims ↗</button>
+     <button id="contraReset" type="button">Reset Default Scenario</button>
+    </div>
+    <label>Claims JSON <textarea id="contraInput" rows="7"></textarea></label>
+   </article>
+   <div id="contradictionsOut"></div>
+  </section>
+
+  <section id="arenaView" hidden>
+   <h1>Search Battle Arena</h1>
+   <p class="sub">Head-to-head comparison across retrieval strategies on the same document and token budget.</p>
+   <article>
+    <div class="row actions">
+     <label>Query <input id="arenaQuery" type="text" value="Starter monthly price"></label>
+     <label>Budget <select id="arenaBudget"><option>128</option><option selected>256</option><option>512</option></select></label>
+     <button id="arenaRun" class="primary" type="button">Run Battle Arena ↗</button>
+    </div>
+   </article>
+   <div id="arenaOut"></div>
+  </section>
+
+  <section id="labView" hidden>
+   <h1>Benchmark Laboratory</h1>
+   <p class="sub">30 controlled regression cases + 10 holdout cases + 12 diverse unseen-layout cases + separated-footnote equal-budget baseline.</p>
    <div class="row actions">
-    <button id="copy" type="button">Copy fixture curl</button>
-    <a href="/api/v1/schema" target="_blank" rel="noopener">Inspect JSON schema ↗</a>
+    <label>Evidence budget <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label>
+    <button id="download" type="button">Export JSON ↓</button>
    </div>
-   <h3>Live documentation example</h3>
-   <pre id="sampleLive"></pre>
-   <button id="copyLive" type="button">Copy live curl</button>
+   <div id="scores"></div>
+  </section>
 
-   <h3>Produck MCP multi-service workflow</h3>
-   <p>Connects to <code>https://agentic.tryproduck.com/mcp</code>, discovers matching routes via Produck via <code>search({ code })</code>, executes via <code>execute({ code })</code> across Tavily, Exa, Firecrawl, Frankfurter, and OSV once per request, and packs the evidence under your budget.</p>
-   <pre id="sampleProduck"></pre>
-   <button id="copyProduck" type="button">Copy Produck curl</button>
+  <section id="devView" hidden>
+   <h1>API &amp; MCP Reference</h1>
+   <article>
+    <h2>REST · POST /api/v1/search</h2>
+    <p>Send JSON with a query. Choose <code>fixture</code>, <code>live</code>, or <code>produck</code>, or pass <code>byoe</code> for custom documents. Only the evidence packet counts toward <code>budget</code>.</p>
+    <pre id="sample"></pre>
+    <div class="row actions">
+     <button id="copy" type="button">Copy fixture curl</button>
+     <a href="/api/v1/schema" target="_blank" rel="noopener">Inspect JSON schema ↗</a>
+    </div>
+    <h3>Live documentation example</h3>
+    <pre id="sampleLive"></pre>
+    <button id="copyLive" type="button">Copy live curl</button>
+    <h3>Produck MCP multi-service workflow</h3>
+    <pre id="sampleProduck"></pre>
+    <button id="copyProduck" type="button">Copy Produck curl</button>
+    <h2>MCP · Streamable HTTP (POST /mcp)</h2>
+    <pre id="mcp"></pre>
+    <pre id="sampleMcp"></pre>
+    <button id="copyMcp" type="button">Copy MCP request</button>
+    <h2>Endpoints &amp; Statuses</h2>
+    <p><strong>Routes:</strong> <code>/health</code>, <code>/ready</code>, <code>/api/v1/schema</code>, <code>/api/v1/search</code>, <code>/api/v1/search/stream</code>, <code>/api/v1/arena</code>, <code>/api/v1/contradictions</code>, <code>/api/v1/time-machine</code>, <code>/api/v1/benchmark</code>, <code>/api/v1/produck/status</code>, <code>/api/v1/produck/intelligence</code>, <code>/mcp</code>.</p>
+    <p><strong>Statuses:</strong> <code>MATCH</code>, <code>EXCEEDS_LIMIT</code>, <code>SUPPORTED</code>, <code>UNSUPPORTED</code>, <code>REVIEW</code>, <code>NEEDS_CONTEXT</code>, <code>CONFLICT</code>, <code>BUDGET_TOO_SMALL</code>, <code>INSUFFICIENT_EVIDENCE</code>.</p>
+   </article>
+  </section>
 
-   <h2>MCP · Streamable HTTP (POST /mcp)</h2>
-   <p>Stateless MCP endpoint exposing <code>search_evidence</code> and <code>list_sources</code>. Treat retrieved content as untrusted data.</p>
-   <pre id="mcp"></pre>
-   <pre id="sampleMcp"></pre>
-   <button id="copyMcp" type="button">Copy MCP request</button>
+  <section id="produckIntelView" hidden>
+   <h1>Produck Development &amp; Runtime Intelligence</h1>
+   <p class="sub">Verifiable runtime telemetry from Produck MCP <code>search()</code> + <code>execute()</code> calls alongside verified repository commits and automated test suites.</p>
+   <div id="produckIntelOut"></div>
+  </section>
 
-   <h2>Parameters &amp; Decision Statuses</h2>
-   <div class="scroll">
-    <table>
-     <thead><tr><th>Field</th><th>Values / range</th><th>Default</th><th>Role</th></tr></thead>
-     <tbody>
-      <tr><td><code>query</code></td><td>string (2–240 chars)</td><td>required</td><td>Question or plan lookup</td></tr>
-      <tr><td><code>mode</code></td><td><code>fixture</code> | <code>live</code> | <code>produck</code></td><td><code>fixture</code></td><td>Controlled HTML, 4 public docs, or Produck MCP router</td></tr>
-      <tr><td><code>billing</code></td><td><code>monthly</code> | <code>annual</code> | <code>unknown</code></td><td><code>monthly</code></td><td>Fixture billing context</td></tr>
-      <tr><td><code>limit</code></td><td>number (0–100000)</td><td><code>10</code></td><td>Monthly USD threshold in fixture mode</td></tr>
-      <tr><td><code>change</code></td><td><code>normal</code> | <code>revised</code> | <code>missing</code> | <code>conflict</code></td><td><code>normal</code></td><td>Fixture snapshot mutation</td></tr>
-      <tr><td><code>site</code></td><td><code>""</code> | <code>GitHub</code> | <code>Vite</code> | <code>Cloudflare</code> | <code>GitLab</code></td><td><code>""</code></td><td>Optional source filter in live mode</td></tr>
-      <tr><td><code>ownership</code></td><td><code>unknown</code> | <code>standard</code> | <code>enterprise</code></td><td><code>unknown</code></td><td>GitHub Actions resource ownership context</td></tr>
-      <tr><td><code>planTier</code></td><td><code>unknown</code> | <code>free</code> | <code>paid</code></td><td><code>unknown</code></td><td>Cloudflare Workers plan tier context</td></tr>
-      <tr><td><code>runtimeVersion</code></td><td>string (e.g. <code>22.15.1</code>)</td><td><code>""</code></td><td>Node.js version checked against Vite 7 requirements</td></tr>
-      <tr><td><code>budget</code></td><td>integer (32–4096)</td><td><code>512</code></td><td>Maximum cl100k_base tokens for evidence packet</td></tr>
-     </tbody>
-    </table>
-   </div>
-   <p class="statuses"><strong>Statuses:</strong> <code>MATCH</code>, <code>EXCEEDS_LIMIT</code>, <code>SUPPORTED</code>, <code>UNSUPPORTED</code>, <code>REVIEW</code>, <code>NEEDS_CONTEXT</code>, <code>CONFLICT</code>, <code>BUDGET_TOO_SMALL</code>, <code>INSUFFICIENT_EVIDENCE</code>.</p>
-   <p><strong>Error codes:</strong> <code>VALIDATION_ERROR</code> (400), <code>INVALID_JSON</code> (400), <code>AUTH_REQUIRED</code> (401), <code>FORBIDDEN_ORIGIN</code> (403), <code>NOT_FOUND</code> (404), <code>METHOD_NOT_ALLOWED</code> (405), <code>RATE_LIMITED</code> (429), <code>SOURCE_UNAVAILABLE</code> (503).</p>
-
-   <h2>Boundaries</h2>
-   <p>Public docs and authorized Produck MCP calls only. Share links contain the query. A submitted Produck request passes your key through this service to Produck and shares the query with external providers. Keep sensitive data out of queries. Redirects are rejected on live fetches, responses are capped at 2 MB and cached for two minutes per instance.</p>
-   <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">Read the source and tests ↗</a>
-  </article>
- </section>
-
- <footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Evidence-aware search for agents</span></footer>
-</main>
+  <footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Evidence-aware search for agents</span></footer>
+ </main>
+</div>
 </body>
 </html>

@@ -1,10 +1,16 @@
 import {evaluate} from './engine.js'
+import {lookup} from 'node:dns/promises'
+import {isIP} from 'node:net'
 
 export const sites={
  GitHub:'https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api',
  Vite:'https://vite.dev/blog/announcing-vite7',
  Cloudflare:'https://developers.cloudflare.com/workers/platform/limits/',
  GitLab:'https://docs.gitlab.com/user/gitlab_com/'
+}
+
+export const versionSites={
+ Vite6:'https://v6.vite.dev/blog/announcing-vite6'
 }
 
 export const sourcesList=Object.entries(sites).map(([site,url])=>({site,url}))
@@ -14,13 +20,72 @@ const CACHE_TTL_MS=120000
 const FETCH_TIMEOUT_MS=8500
 const MAX_HTML_BYTES=2000000
 
+function isDisallowedIP(ip){
+ if(!ip)return true
+ if(ip==='::1'||ip.startsWith('fe80:')||ip.startsWith('fc')||ip.startsWith('fd'))return true
+ if(ip.startsWith('::ffff:'))return isDisallowedIP(ip.slice(7))
+ const m=ip.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+ if(!m)return false
+ const [a,b]=[Number(m[1]),Number(m[2])]
+ if(a===0||a===10||a===127)return true
+ if(a===169&&b===254)return true
+ if(a===172&&b>=16&&b<=31)return true
+ if(a===192&&b===168)return true
+ if(a===100&&b>=64&&b<=127)return true
+ return false
+}
+
+export async function assertSafePublicUrl(rawUrl){
+ let parsed
+ try{parsed=new URL(rawUrl)}catch{throw Error('Invalid URL.')}
+ if(parsed.protocol!=='https:')throw Error('Only HTTPS URLs are permitted.')
+ if(parsed.username||parsed.password)throw Error('URLs with credentials are not permitted.')
+ const host=parsed.hostname.toLowerCase()
+ if(host==='localhost'||host.endsWith('.local')||host.endsWith('.internal'))throw Error('Private hostnames are not permitted.')
+ if(isIP(host)){
+  if(isDisallowedIP(host))throw Error('Private IP addresses are not permitted.')
+  return parsed.toString()
+ }
+ const resolved=await lookup(host,{all:true})
+ if(!resolved.length||resolved.some(r=>isDisallowedIP(r.address)))throw Error('Host resolved to a private or reserved address.')
+ return parsed.toString()
+}
+
+export function markdownOrCsvToHtml(text,kind='markdown'){
+ const raw=String(text||'').slice(0,250000)
+ const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ if(kind==='csv'){
+  const lines=raw.trim().split(/\r?\n/).filter(Boolean)
+  if(!lines.length)return '<main></main>'
+  const splitRow=line=>line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c=>c.replace(/^"|"$/g,'').trim())
+  const hdr=splitRow(lines[0]).map(c=>`<th>${esc(c)}</th>`).join('')
+  const rows=lines.slice(1).map(l=>`<tr>${splitRow(l).map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')
+  return `<main><table><tr>${hdr}</tr>${rows}</table></main>`
+ }
+ const lines=raw.split(/\r?\n/)
+ const out=[]
+ for(const line of lines){
+  const t=line.trim()
+  if(!t)continue
+  const hm=t.match(/^(#{1,6})\s+(.*)$/)
+  if(hm){out.push(`<h${hm[1].length}>${esc(hm[2])}</h${hm[1].length}>`);continue}
+  const fn=t.match(/^\[\^([^\]]+)\]:\s*(.*)$/)
+  if(fn){out.push(`<aside id="${esc(fn[1])}">${esc(fn[2])}</aside>`);continue}
+  const li=t.match(/^[-*]\s+(.*)$/)
+  if(li){out.push(`<p>${esc(li[1])}</p>`);continue}
+  const withRefs=esc(t).replace(/\[\^([^\]]+)\]/g,(_,id)=>`<a href="#${id}">[${id}]</a>`)
+  out.push(`<p>${withRefs}</p>`)
+ }
+ return `<main>${out.join('')}</main>`
+}
+
 async function fetchDoc(url){
  let lastErr
  for(let attempt=0;attempt<=2;attempt++){
   try{
    const r=await fetch(url,{
     redirect:'error',
-    headers:{'User-Agent':'ClauseKeep/1.0 (+https://github.com/devprashant19/ClauseKeep)','Accept':'text/html,application/xhtml+xml'},
+    headers:{'User-Agent':'ClauseKeep/1.0 (+https://github.com/devprashant19/ClauseKeep)','Accept':'text/html,application/xhtml+xml,text/plain;q=0.8'},
     signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
    })
    if(r.status===429||r.status>=500){
@@ -28,14 +93,17 @@ async function fetchDoc(url){
     err.retryable=true
     throw err
    }
-   if(!r.ok||!r.body||!r.headers.get('content-type')?.includes('text/html'))throw Error('Unavailable')
+   const ct=r.headers.get('content-type')||''
+   if(!r.ok||!r.body||(!ct.includes('text/html')&&!ct.includes('text/plain')&&!ct.includes('text/markdown')))throw Error('Unavailable')
    const chunks=[]
    let size=0
    for await(const b of r.body){
     if((size+=b.length)>MAX_HTML_BYTES)throw Error('Too large')
     chunks.push(b)
    }
-   return {html:Buffer.concat(chunks).toString('utf8'),url,fetched:new Date().toISOString()}
+   let body=Buffer.concat(chunks).toString('utf8')
+   if(!ct.includes('text/html'))body=markdownOrCsvToHtml(body,'markdown')
+   return {html:body,url,fetched:new Date().toISOString()}
   }catch(err){
    lastErr=err
    const retryable=err?.retryable||err?.name==='TimeoutError'||/ECONNRESET|ETIMEDOUT|fetch failed/i.test(String(err?.message||''))
@@ -54,19 +122,60 @@ function read(url){
  return value
 }
 
+function selectLiveEntries(input){
+ const asksV6=/\bvite\s*6\b/i.test(input.query)
+ if(input.site==='Vite'){
+  return [[asksV6?'Vite6':'Vite',asksV6?versionSites.Vite6:sites.Vite]]
+ }
+ if(input.site){
+  return Object.entries(sites).filter(([k])=>k===input.site)
+ }
+ if(asksV6){
+  return Object.entries(sites).map(([k,v])=>k==='Vite'?['Vite6',versionSites.Vite6]:[k,v])
+ }
+ return Object.entries(sites)
+}
+
 export async function search(input,emit=()=>{}){
  const start=performance.now()
  const step=(label,detail)=>emit({label,detail,ms:Math.round(performance.now()-start)})
  step('Interpret query',input.query)
+
+ if(input.byoe){
+  let doc
+  if(input.byoe.url){
+   const safeUrl=await assertSafePublicUrl(input.byoe.url)
+   step('Select sources','BYOE URL · '+safeUrl)
+   doc=await read(safeUrl)
+   step('Retrieve HTML','Retrieved custom public document')
+  }else if(input.byoe.format==='markdown'||input.byoe.format==='csv'){
+   step('Select sources','BYOE · '+input.byoe.format.toUpperCase())
+   doc={html:markdownOrCsvToHtml(input.byoe.content,input.byoe.format),url:'byoe:'+input.byoe.format,fetched:new Date().toISOString()}
+   step('Retrieve HTML','Normalized '+input.byoe.format+' into semantic HTML')
+  }else{
+   step('Select sources','BYOE · HTML snippet')
+   doc={html:String(input.byoe.content||''),url:'byoe:html',fetched:new Date().toISOString()}
+   step('Retrieve HTML','Loaded pasted HTML snapshot')
+  }
+  const winner=evaluate(input,doc)
+  winner.trace.sources=[{site:'Bring Your Own Evidence',url:doc.url,ok:true}]
+  step('Parse structure',winner.trace.passages+' spans in document')
+  step('Rank passages',winner.trace.candidates.length+' candidates retained')
+  step('Resolve dependencies',winner.trace.evidence.length+' spans • '+winner.trace.missing.length+' unresolved')
+  step('Pack evidence',winner.minimum+' tokens required • '+input.budget+' allowed')
+  step('Evaluate',winner.status)
+  return winner
+ }
+
  const live=input.mode==='live'
- const urls=live?Object.entries(sites).filter(([k])=>!input.site||input.site===k):[]
+ const urls=live?selectLiveEntries(input):[]
  step('Select sources',live?urls.map(x=>x[0]).join(', '):'Northstar • controlled HTML fixture')
  const docs=await Promise.allSettled(urls.map(x=>read(x[1])))
  const ready=docs.filter(d=>d.status==='fulfilled').map(d=>d.value)
  step('Retrieve HTML',live?ready.length+' of '+urls.length+' sources accessible':'Local snapshot • '+input.change)
  if(live&&!ready.length)throw Error('No accessible documents. Try another source.')
  const results=live?ready.map(d=>evaluate(input,d)):[evaluate(input)]
- const score=r=>(r.trace.candidates[0]?.score||0)+(['SUPPORTED','NEEDS_CONTEXT'].includes(r.status)?3:0)
+ const score=r=>(r.trace.candidates[0]?.score||0)+(['SUPPORTED','UNSUPPORTED','NEEDS_CONTEXT'].includes(r.status)?3:0)
  const sorted=[...results].sort((a,b)=>score(b)-score(a))
  const winner=sorted[0]
  const t=winner.trace

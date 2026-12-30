@@ -30,12 +30,13 @@ test('definition list dd links to dt term',()=>{
  assert.deepEqual(expand(n,top.id).bundle.map(x=>x.text),['Logs kept 90 days.','Retention'])
 })
 
-test('preserves anchor on container aside with nested paragraphs',()=>{
- const nodes=parse('<main><p>Starter<a href="#fn1">*</a></p><aside id="fn1"><p>Billed annually.</p></aside></main>')
+test('preserves anchor on container aside with multiple nested paragraphs and See terms link',()=>{
+ const nodes=parse('<main><p>Starter (<a href="#fn1">See terms</a>)</p><aside id="fn1"><p>Billed annually.</p><p>Monthly costs $15.</p></aside></main>')
  const top=rank(nodes,'Starter')[0]
  const {bundle,missing}=expand(nodes,top.id)
  assert.deepEqual(missing,[])
  assert.ok(bundle.some(n=>n.text==='Billed annually.'))
+ assert.ok(bundle.some(n=>n.text==='Monthly costs $15.'))
 })
 
 test('expand handles undefined start and reference cycles safely',()=>{

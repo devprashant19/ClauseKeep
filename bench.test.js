@@ -12,6 +12,7 @@ test('all controlled cases at 512, holdout suite, and equal-budget baseline',()=
  const res256=benchmark(256)
  assert.equal(res256.correct,30)
  assert.equal(res256.holdout.passed,res256.holdout.total)
+ assert.equal(res256.diverseSuite.passed,res256.diverseSuite.total)
  assert.equal(res256.baselineComparison.clauseKeepComplete,8)
  assert.equal(res256.baselineComparison.fixedWindowComplete,0)
  assert.ok(res256.baselineComparison.fixedWindowCrossPlanLeaks>0)

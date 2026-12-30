@@ -5,6 +5,8 @@
 !server.js
 !engine.js
 !indexer.js
+!constraints.js
+!contradictions.js
 !live.js
 !bench.js
 !produck.js

@@ -68,4 +68,17 @@ test('health, schema, benchmark, security headers, and error codes',async t=>{
  assert.equal(mcpGet.status,405)
  assert.equal(mcpGet.headers.get('allow'),'POST')
  assert.equal((await mcpGet.json()).code,'METHOD_NOT_ALLOWED')
+
+ const arena=await (await fetch(base+'/api/v1/arena',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'Starter monthly price',budget:256})})).json()
+ assert.equal(arena.strategies.length,4)
+
+ const contra=await (await fetch(base+'/api/v1/contradictions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})})).json()
+ assert.equal(contra.hasConflict,false)
+
+ const tm=await (await fetch(base+'/api/v1/time-machine',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:'Starter',limit:10,priorFingerprint:'0000'})})).json()
+ assert.equal(tm.entries.length,3)
+ assert.equal(tm.fingerprintCheck.verdict,'INVALIDATED_NEEDS_RERETRIEVAL')
+
+ const intel=await (await fetch(base+'/api/v1/produck/intelligence')).json()
+ assert.ok(intel.verification.testSuites.length>=7)
 })

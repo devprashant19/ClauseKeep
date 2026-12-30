@@ -3,54 +3,85 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const json=x=>esc(JSON.stringify(x,null,2))
 const names=['Starter','Studio','Scale','Launch','Creator','Agency','Solo','Team']
 $('plan').innerHTML=names.map(x=>'<option>'+x+'</option>').join('')
-let mode='fixture',controller,recent=[],last,activeTour=-1
-const fields=['ownership','planTier','runtimeVersion','billing','change','site','limit','budget','query','plan']
+
+let mode='fixture',controller,recent=[],last,lastResult=null,activeTour=-1,excludedNodeIds=[],activeByoe=null
+const fields=['ownership','planTier','runtimeVersion','profile','billing','change','site','limit','budget','query','plan']
+const views=['studio','simulator','byoe','xray','timeline','contradictions','arena','lab','dev','produckIntel']
+
+$('themeBtn').onclick=()=>{
+ const dark=document.documentElement.dataset.theme==='dark'
+ document.documentElement.dataset.theme=dark?'light':'dark'
+ $('themeBtn').textContent=dark?'☾ Dark':'☀ Light'
+}
+
+function showView(view){
+ for(const v of views){
+  const el=$(v+'View')
+  if(el)el.hidden=v!==view
+ }
+ document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view))
+ if(view==='lab')lab()
+ if(view==='simulator')renderSimulator()
+ if(view==='xray')renderXray()
+ if(view==='timeline')runTimeMachine()
+ if(view==='contradictions')runContradictions()
+ if(view==='arena')runArena()
+ if(view==='produckIntel')loadProduckIntel()
+}
+
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view))
 
 fetch('/api/v1/produck/status').then(r=>r.ok?r.json():null).then(s=>{
  if(!s)return
- $('produckState').textContent=s.sharedPresets?.length?'Shared demo · GitHub or Cloudflare preset only · 3 runs per IP and 12 total per instance each hour. Custom searches need your key.':s.configured?'Local key configured':'Use your own key. It passes through this server to Produck.'
+ $('produckState').textContent=s.configured?'Server/shared presets active':'Paste key from agentic.tryproduck.com/quickstart'
 }).catch(()=>{})
 
 function input(){
  const a=Object.fromEntries(fields.map(id=>[id,$(id).value]))
- return {...a,mode,budget:+a.budget,limit:+a.limit}
+ const out={...a,mode,budget:+a.budget,limit:+a.limit,excludedNodeIds:[...excludedNodeIds]}
+ if(activeByoe)out.byoe=activeByoe
+ return out
 }
 
 function switchTo(m){
  mode=m
  const live=m==='live',produck=m==='produck'
  $('docs').hidden=!live
- $('sim').hidden=live||produck
+ $('sim').hidden=live||produck||Boolean(activeByoe)
  $('produckBox').hidden=!produck
  $('live').classList.toggle('on',live)
  $('demo').classList.toggle('on',m==='fixture')
  $('produckBtn').classList.toggle('on',produck)
- $('hint').textContent=produck
+ $('hint').textContent=activeByoe
+  ?'Using Bring Your Own Evidence document. Click Clear BYOE to return to standard sources.'
+  :produck
   ?'Produck MCP router • runs search({ code }) + execute({ code }) across Tavily, Exa, Firecrawl, Frankfurter & OSV.'
   :live
-  ?'Live public docs • flip GitHub ownership, Cloudflare tier, or Node.js version to test scoped context.'
-  :'Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.'
+  ?'Live public docs • test GitHub ownership, Cloudflare tier, or Vite 6 vs. Vite 7 Node.js compatibility.'
+  :'Northstar • controlled pricing fixture. Try multi-plan comparisons, SSO checks, or removed footnotes.'
 }
 
 function restore(a,tourIdx=-1){
  activeTour=tourIdx
+ excludedNodeIds=[]
+ if(!a.byoe)activeByoe=null
  document.querySelectorAll('#tour button').forEach((b,i)=>b.classList.toggle('on',i===activeTour))
  switchTo(a.mode||'fixture')
  fields.forEach(id=>{if(a[id]!==undefined)$(id).value=a[id]})
- $('query').oninput?.()
+ updateByoeBanner()
  run()
 }
 
 const initial=input()
-$('reset').onclick=$('demo').onclick=()=>restore(initial)
-$('live').onclick=()=>restore({...initial,mode:'live',site:'',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})
-$('produckBtn').onclick=()=>restore({...initial,mode:'produck',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})
+$('reset').onclick=$('demo').onclick=()=>{activeByoe=null;restore(initial)}
+$('live').onclick=()=>{activeByoe=null;restore({...initial,mode:'live',site:'',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})}
+$('produckBtn').onclick=()=>{activeByoe=null;restore({...initial,mode:'produck',ownership:'enterprise',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})}
 
 const tourSteps=[
  ['1. Headline trap ($9* vs $15)',{...initial}],
  ['2. Removed note / budget refusal',{...initial,change:'missing'}],
- ['3. Live Cloudflare tier flip',{...initial,mode:'live',site:'Cloudflare',planTier:'paid',query:'CPU time per HTTP request'}],
- ['4. Produck MCP search',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}]
+ ['3. Live Vite 6 vs 7 / Cloudflare',{...initial,mode:'live',site:'Cloudflare',planTier:'paid',query:'CPU time per HTTP request'}],
+ ['4. Produck MCP (4 APIs + bundle)',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}]
 ]
 $('tour').replaceChildren(
  Object.assign(document.createElement('small'),{textContent:'Guided demo:'}),
@@ -65,13 +96,14 @@ $('tour').replaceChildren(
 
 const presets=[
  ['Starter monthly ($15 vs $10)',{...initial}],
- ['Annual billing ($9)',{...initial,billing:'annual'}],
+ ['Compare Starter & Studio',{...initial,query:'Compare Starter and Studio monthly prices'}],
+ ['Under $10 monthly',{...initial,query:'Which plans cost under $10 monthly?'}],
+ ['Does Starter include SSO?',{...initial,query:'Does Starter include SSO?'}],
+ ['Paid annually @ $10',{...initial,query:'Can I buy Starter for $10 per month paid annually?'}],
  ['Missing footnote',{...initial,change:'missing'}],
- ['Conflicting rates',{...initial,change:'conflict'}],
- ['Tight budget (64 tok)',{...initial,budget:64}],
- ['Live: GitHub token',{...initial,mode:'live',site:'GitHub',ownership:'unknown',query:'GitHub GITHUB_TOKEN rate limit per repository'}],
+ ['Live: Vite 6 + Node 18',{...initial,mode:'live',site:'Vite',runtimeVersion:'18.20.0',query:'Does Vite 6 support Node.js 18?'}],
+ ['Live: Vite 7 + Node 18',{...initial,mode:'live',site:'Vite',runtimeVersion:'18.20.0',query:'Does Vite 7 support Node.js 18?'}],
  ['Live: Cloudflare CPU',{...initial,mode:'live',site:'Cloudflare',planTier:'unknown',query:'CPU time per HTTP request'}],
- ['Live: Vite 7 Node.js',{...initial,mode:'live',site:'Vite',runtimeVersion:'',query:'Vite 7 Node.js version requirements'}],
  ['Produck: GitHub rate limit',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}],
  ['Produck: Cloudflare pricing + FX',{...initial,mode:'produck',budget:768,query:'Cloudflare Workers Paid plan USD pricing'}]
 ]
@@ -84,22 +116,12 @@ $('presets').replaceChildren(...presets.map(([label,cfg])=>{
 }))
 
 $('shareBtn').onclick=async()=>{
- const a=input()
- const p=new URLSearchParams({mode:a.mode,q:a.query,budget:String(a.budget)})
- if(a.mode==='fixture'){
-  p.set('billing',a.billing);p.set('change',a.change);p.set('limit',String(a.limit))
- }else{
-  if(a.site)p.set('site',a.site)
-  if(a.ownership!=='unknown')p.set('ownership',a.ownership)
-  if(a.planTier!=='unknown')p.set('planTier',a.planTier)
-  if(a.runtimeVersion)p.set('runtimeVersion',a.runtimeVersion)
- }
- const url=location.origin+'/#'+p.toString()
+ const url=location.href
  try{
   await navigator.clipboard.writeText(url)
   $('shareBtn').textContent='Copied ✓'
   setTimeout(()=>{$('shareBtn').textContent='Copy link'},1600)
- }catch{history.replaceState(null,'','/#'+p.toString())}
+ }catch{}
 }
 
 $('budget').oninput=()=>$('amount').textContent=$('budget').value
@@ -108,11 +130,12 @@ $('query').oninput=()=>{
  const p=names.find(n=>$('query').value.toLowerCase().split(/\W+/).includes(n.toLowerCase()))
  $('plan').value=p||''
 }
-for(const id of ['ownership','planTier','runtimeVersion','budget','limit','billing','change','site'])$(id).onchange=()=>run()
-$('search').onsubmit=e=>{e.preventDefault();run(true)}
+for(const id of ['ownership','planTier','runtimeVersion','profile','budget','limit','billing','change','site'])$(id).onchange=()=>run()
+$('search').onsubmit=e=>{e.preventDefault();excludedNodeIds=[];run()}
 
 function syncUrl(a){
  const p=new URLSearchParams({mode:a.mode,q:a.query,budget:String(a.budget)})
+ if(a.profile&&a.profile!=='general')p.set('profile',a.profile)
  if(a.mode==='fixture'){p.set('billing',a.billing);p.set('change',a.change);p.set('limit',String(a.limit))}
  else{
   if(a.site)p.set('site',a.site)
@@ -120,13 +143,20 @@ function syncUrl(a){
   if(a.planTier!=='unknown')p.set('planTier',a.planTier)
   if(a.runtimeVersion)p.set('runtimeVersion',a.runtimeVersion)
  }
- history.replaceState(null,'','/#'+p.toString())
+ history.replaceState(null,'','?'+p.toString())
 }
 
-async function run(submitted=false){
+function updateByoeBanner(){
+ if(!activeByoe){$('activeByoeBanner').hidden=true;return}
+ $('activeByoeBanner').hidden=false
+ $('activeByoeBanner').innerHTML='<span><strong>Active BYOE Source:</strong> '+esc(activeByoe.url||activeByoe.format.toUpperCase())+'</span><button type="button" id="bannerClearByoe">Clear BYOE</button>'
+ $('bannerClearByoe').onclick=()=>{activeByoe=null;switchTo(mode);run()}
+}
+
+async function run(){
  if(!$('search').reportValidity())return
  const a=input()
- const liveOrProd=mode==='live'||mode==='produck'
+ const liveOrProd=mode==='live'||mode==='produck'||Boolean(activeByoe)
  $('ownerLabel').hidden=!liveOrProd||!/github_token/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='GitHub')
  $('tierLabel').hidden=!liveOrProd||!/cpu/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='Cloudflare')
  $('nodeLabel').hidden=!liveOrProd||!/node/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='Vite')
@@ -135,11 +165,7 @@ async function run(submitted=false){
  controller?.abort()
  const c=controller=new AbortController()
  $('events').innerHTML=$('results').innerHTML=$('elapsed').textContent=''
- if(mode==='produck'&&!submitted){
-  $('message').textContent='Press Search to send this query to Produck and external providers. A supplied key uses your own credits.'
-  return
- }
- $('message').textContent=mode==='produck'?'Running Produck MCP search() + execute()…':'Retrieving evidence…'
+ $('message').textContent=mode==='produck'&&!activeByoe?'Running Produck MCP search() + execute()…':'Retrieving evidence…'
  try{
   const headers={'Content-Type':'application/json'}
   const pKey=$('produckKey')?.value.trim()
@@ -162,13 +188,17 @@ async function run(submitted=false){
    }
    if(result){
     $('message').textContent=''
+    lastResult={a,r:result}
     render(result,a)
+    renderTrustCard(result.trace.trustReport)
+    if(!$('simulatorView').hidden)renderSimulator()
+    if(!$('xrayView').hidden)renderXray()
     recent.unshift(a);recent=recent.slice(0,6)
     $('history').replaceChildren(...recent.map(x=>{
      const b=document.createElement('button')
      b.type='button'
-     b.textContent=x.query+' · '+(x.mode==='fixture'?x.billing+' / '+x.change:x.mode==='produck'?'produck':x.site||'live')+' · '+x.budget
-     b.onclick=()=>restore(x)
+     b.textContent=x.query+' · '+(x.byoe?'BYOE':x.mode==='fixture'?x.billing+' / '+x.change:x.mode==='produck'?'produck':x.site||'live')+' · '+x.budget
+     b.onclick=()=>{activeByoe=x.byoe||null;restore(x)}
      return b
     }))
    }
@@ -191,8 +221,20 @@ async function run(submitted=false){
 
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'
 
+function renderTrustCard(tr){
+ if(!tr)return
+ $('trustBody').innerHTML=`<div class="trust-grid">
+  <div class="trust-item"><small>CONDITIONS MET</small><b>${tr.conditionsSatisfied.met} / ${tr.conditionsSatisfied.total}</b></div>
+  <div class="trust-item"><small>RESOLVED REFS</small><b>${tr.resolvedReferences.resolved} / ${tr.resolvedReferences.total}</b></div>
+  <div class="trust-item"><small>CITATIONS</small><b>${tr.citationsRecovered}</b></div>
+  <div class="trust-item"><small>CONFLICTS</small><b>${tr.unresolvedConflicts}</b></div>
+  <div class="trust-item"><small>SOURCES</small><b>${tr.independentSources}</b></div>
+  <div class="trust-item"><small>SAFETY</small><b>${esc(tr.safetyStatus)}</b></div>
+ </div><small class="sub">Freshness: ${esc(tr.sourceFreshness)}</small>`
+}
+
 function renderDiff(prev,curr){
- if(!prev||prev.a.query!==curr.a.query||prev.a.mode!==curr.a.mode||(curr.a.mode!=='fixture'&&prev.r.source!==curr.r.source)||prev.r.fingerprint===curr.r.fingerprint)return ''
+ if(!prev||prev.a.query!==curr.a.query||prev.r.source.split('/')[0]!==curr.r.source.split('/')[0]||prev.r.fingerprint===curr.r.fingerprint)return ''
  const oldSet=new Set(prev.r.trace.evidence.map(n=>n.text))
  const newSet=new Set(curr.r.trace.evidence.map(n=>n.text))
  const added=[...newSet].filter(x=>!oldSet.has(x))
@@ -214,34 +256,11 @@ function renderProduckCard(t,r){
  return `<article><div class="row"><h2>Produck MCP multi-service composition</h2><small>${esc((p.usedApis||[]).length+' live APIs')}</small></div><div class="tags">${badges}${fxLine}</div>${tavCompare}</article>`
 }
 
-function focusEvidence(nodes,selected){
- const root=document.querySelector('.graph')
- if(!root)return
- const buttons=[...root.querySelectorAll('.node')]
- const adjacent=new Set(nodes.filter(n=>n.refs.includes(selected.id)).map(n=>n.id).concat(selected.refs))
- for(const b of buttons){
-  b.setAttribute('aria-pressed',String(b.dataset.id===selected.id))
-  b.classList.toggle('related',adjacent.has(b.dataset.id))
- }
- const first=buttons[0]
- let svg=root.querySelector('svg')
- if(!svg){
-  svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-  svg.setAttribute('aria-hidden','true')
-  root.prepend(svg)
- }
- const box=root.getBoundingClientRect(),a=first.getBoundingClientRect()
- const x=a.right-box.left,y=a.top+a.height/2-box.top
- svg.replaceChildren()
- for(const b of buttons.slice(1)){
-  const rect=b.getBoundingClientRect(),toX=rect.left-box.left,toY=rect.top+rect.height/2-box.top
-  const path=document.createElementNS(svg.namespaceURI,'path')
-  path.setAttribute('d','M '+x+' '+y+' C '+(x+38)+' '+y+' '+(toX-38)+' '+toY+' '+toX+' '+toY)
-  path.setAttribute('stroke',b.classList.contains('conflict')?'#c94d37':b.classList.contains('active')||b.classList.contains('related')?'#07966a':'#adc8be')
-  svg.append(path)
- }
+function renderMatrixCard(matrix){
+ if(!matrix||!matrix.length)return ''
+ return `<article class="scroll"><h2>Conditional Evaluation Matrix</h2><table><thead><tr><th>Offer</th><th>Price</th><th>Monthly</th><th>Decision</th><th>Reason</th></tr></thead><tbody>${matrix.map(m=>`<tr><td><strong>${esc(m.name)}</strong></td><td>${m.price!==null?'$'+m.price:'—'}</td><td>${m.hasMonthly?'✓':'✕'}</td><td><span class="pill ${m.decision==='ELIGIBLE'?'good':m.decision==='REJECTED'||m.decision==='OVER_BUDGET'?'bad':''}">${esc(m.decision)}</span></td><td>${esc(m.reason)}</td></tr>`).join('')}</tbody></table></article>`
 }
-let mapObserver
+
 function render(r,a){
  const {trace:t,...agent}=r
  const live=a.mode==='live',produck=a.mode==='produck',nodes=t.evidence,conflictSet=new Set(t.conflicts||[])
@@ -258,23 +277,18 @@ function render(r,a){
   ?'<p><strong>Other accessible docs:</strong></p>'+t.alternatives.map(x=>'<p>'+esc(x.source)+' ('+esc(x.status)+', score '+x.score+') · '+esc(x.top)+'</p>').join('')
   :''
  const warnCount=t.safetyWarnings?.length||0
- const safetyPill='<span class="tag '+(warnCount?'warn':'safe')+'">'+(warnCount?'⚠ '+warnCount+' possible directive(s) detected':'✓ 0 injection markers')+'</span>'
- const savings=r.packet&&t.fullTokens?Math.round((1-r.minimum/t.fullTokens)*100):null
- const capacity=Math.min(100,r.minimum*100/a.budget)
+ const safetyPill='<span class="tag '+(warnCount?'warn':'safe')+'">'+(warnCount?'⚠ '+warnCount+' untrusted directive(s) isolated':'✓ 0 injection markers')+'</span>'
  const highlightContext=nodes.map(n=>n.kind==='note'||conflictSet.has(n.id)?'<mark>'+esc(n.text)+'</mark>':esc(n.text)).join(' · ')
  $('results').innerHTML=`
- <article class="hero"><div class="row"><small>${produck?'PRODUCK MCP ROUTER':live?'LIVE DOCUMENTATION':'NORTHSTAR / '+esc(a.change.toUpperCase())}</small><span class="pill ${['MATCH','SUPPORTED'].includes(r.status)?'good':''}">${esc(r.status.replaceAll('_',' '))}</span></div>
+ <article class="hero"><div class="row"><small>${a.byoe?'BRING YOUR OWN EVIDENCE':produck?'PRODUCK MCP ROUTER':live?'LIVE DOCUMENTATION':'NORTHSTAR / '+esc(a.change.toUpperCase())}</small><span class="pill ${['MATCH','SUPPORTED'].includes(r.status)?'good':''}">${esc(r.status.replaceAll('_',' '))}</span></div>
  <h2>${esc(r.reason)}</h2>
  ${renderDiff(last,{a,r})}
- ${metrics([['Source spans',t.passages],['Packet / budget',(r.packet?r.minimum:'—')+' / '+a.budget],['Full text tokens',t.fullTokens]])}
- <div class="meter"><i style="width:${capacity}%;background:${r.minimum>a.budget?'#ffc46a':'#8df3c8'}"></i></div>
- <div class="row"><small>${savings===null?'Packet withheld':Math.abs(savings)+'% '+(savings>=0?'smaller':'larger')+' than extracted text'}</small>
- ${!produck&&nodes.length&&!t.missing.length&&r.minimum<=1024?'<button id="boundary">Test '+(a.budget>=r.minimum?'one token short':'minimum budget')+' ↗</button>':''}</div></article>
+ ${metrics([['Source spans',t.passages],['Packet / budget',(r.packet?r.minimum:'—')+' / '+a.budget],['Full text tokens',t.fullTokens]])}</article>
+ ${renderMatrixCard(t.matrix)}
  ${renderProduckCard(t,r)}
  <article><div class="row"><h2>Evidence map</h2><span class="row">${safetyPill}<small>${nodes.length} selected spans</small></span></div>
  ${nodes.length?'<div class="graph"><div>'+node(nodes[0],0)+'</div><div>'+nodes.slice(1).map((n,i)=>node(n,i+1)).join('')+'</div></div>':''}
  <div id="inspector"></div>
- ${a.mode==='fixture'&&nodes.length?'<div class="experiment"><button id="removeNote">'+(a.change==='missing'?'Restore footnote':'Remove footnote')+'</button><button id="revision">'+(a.change==='revised'?'Compare original':'Apply revised pricing')+'</button></div>':''}
  ${t.missing.length?'<p>Unresolved links · '+esc(t.missing.join(', '))+'</p>':''}
  <p class="sub">${r.packet?'Included in agent packet':'Diagnostic preview only · no packet returned'} · ${r.minimum} tokens to pack</p>
  ${(live||produck)&&t.fetched?'<a target="_blank" rel="noopener" href="'+esc(r.source)+'">Open source ↗</a> <small>'+esc(t.fetched)+'</small>':''}
@@ -283,61 +297,155 @@ function render(r,a){
  <details><summary>Ranking &amp; source availability</summary>${sourceLog}${altLog}${t.candidates.map(n=>'<p>'+n.score.toFixed(2)+' · '+esc(n.text)+'</p>').join('')}</details>
  <details><summary>Inspect API response</summary><pre>${json(agent)}</pre></details></article>`
  last={a,r}
- if($('boundary'))$('boundary').onclick=()=>restore({...a,budget:a.budget>=r.minimum?r.minimum-1:r.minimum})
- if($('removeNote')){
-  $('removeNote').onclick=()=>restore({...a,change:a.change==='missing'?'normal':'missing'})
-  $('revision').onclick=()=>restore({...a,change:a.change==='revised'?'normal':'revised'})
- }
- mapObserver?.disconnect()
- const graph=document.querySelector('.graph')
- if(graph){
-  mapObserver=new ResizeObserver(()=>{
-   const n=nodes.find(x=>x.id===graph.querySelector('.active')?.dataset.id)
-   if(n)focusEvidence(nodes,n)
-  })
-  mapObserver.observe(graph)
- }
  document.querySelectorAll('.node').forEach((b,idx)=>b.onclick=()=>{
   const n=nodes.find(x=>x.id===b.dataset.id)
   if(!n)return
   document.querySelectorAll('.node').forEach(el=>el.classList.toggle('active',el===b))
-  focusEvidence(nodes,n)
   const isConflict=conflictSet.has(n.id)
   $('inspector').innerHTML='<small>'+esc(n.id)+' · '+esc(roleLabel(n,idx))+' · references '+esc(n.refs.join(', ')||'none')+'</small><p class="quote'+(isConflict?' conflict':'')+'">'+esc(n.text)+'</p>'
  })
  document.querySelector('.node')?.click()
 }
 
-const qp=new URLSearchParams(location.hash.slice(1)||location.search)
-if(qp.has('q')||qp.has('mode')){
- const m=qp.get('mode')
- restore({
-  ...initial,
-  mode:['fixture','live','produck'].includes(m)?m:'fixture',
-  query:qp.get('q')||initial.query,
-  budget:Number(qp.get('budget'))||initial.budget,
-  billing:qp.get('billing')||initial.billing,
-  change:qp.get('change')||initial.change,
-  limit:qp.has('limit')?Number(qp.get('limit')):initial.limit,
-  site:qp.get('site')||'',
-  ownership:qp.get('ownership')||'unknown',
-  planTier:qp.get('planTier')||'unknown',
-  runtimeVersion:qp.get('runtimeVersion')||''
- })
-}else{
- run()
+function renderSimulator(){
+ if(!lastResult){$('simulatorOut').innerHTML='<article><p>Run a search in Search Studio first.</p></article>';return}
+ const {r}=lastResult
+ const sim=r.trace.simulator
+ const missed=sim.standard.missedContext||[]
+ $('simulatorOut').innerHTML=`<article><div class="row"><h2>${esc(lastResult.a.query)}</h2><span class="tag">Deterministic policy comparison</span></div>
+ <div class="pair">
+  <div>
+   <small>STANDARD RETRIEVAL AGENT</small>
+   <h3>${esc(sim.standard.decision)}</h3>
+   <p>${esc(sim.standard.reason)}</p>
+   <p><strong>Seen snippet:</strong> ${esc(sim.standard.claim)}</p>
+   ${missed.length?'<p><strong>Missed governing context:</strong><br><mark>'+missed.map(esc).join('<br>')+'</mark></p>':''}
+  </div>
+  <div>
+   <small>CLAUSEKEEP AGENT</small>
+   <h3>${esc(sim.clauseKeep.decision)}</h3>
+   <p>${esc(sim.clauseKeep.reason)}</p>
+   <p><strong>Status:</strong> ${esc(r.status)} · <strong>Packet:</strong> ${r.packet?r.minimum+' tokens':'Refused'}</p>
+  </div>
+ </div>
+ <div class="row actions">
+  <button type="button" id="simOpenStudio">Adjust controls in Search Studio</button>
+  <button type="button" id="simOpenXray">Test removing footnote in X-Ray</button>
+ </div></article>`
+ $('simOpenStudio').onclick=()=>showView('studio')
+ $('simOpenXray').onclick=()=>showView('xray')
 }
 
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
- document.querySelectorAll('[data-tab]').forEach(t=>{
-  const on=t===b
-  t.classList.toggle('on',on)
-  t.setAttribute('aria-selected',String(on))
+function renderXray(){
+ if(!lastResult){$('xrayOut').innerHTML='<article><p>Run a search first to inspect dependencies.</p></article>';return}
+ const {r}=lastResult,nodes=r.trace.evidence
+ $('xrayOut').innerHTML=`<article><div class="row"><h2>Dependency X-Ray · ${esc(r.status)} (${r.minimum} / ${r.budget} tokens)</h2>
+ ${excludedNodeIds.length?'<button type="button" id="xrayRestoreAll">Restore all removed spans ('+excludedNodeIds.length+')</button>':''}</div>
+ <p class="sub">${esc(r.reason)}</p>
+ <div class="actions">${nodes.map((n,i)=>`<div class="card" style="margin-top:10px"><div class="row"><strong>${esc(n.id)} · ${esc(n.kind)}</strong>
+  ${i>0?`<button type="button" class="xray-toggle" data-id="${esc(n.id)}">Remove span ✕</button>`:'<small>Primary match</small>'}
+ </div><p>${esc(n.text)}</p><small>References: ${esc(n.refs.join(', ')||'none')}</small></div>`).join('')}
+ ${excludedNodeIds.length?'<div class="card" style="margin-top:10px"><strong>Removed spans (ablation active):</strong> '+excludedNodeIds.map(esc).join(', ')+'</div>':''}
+ </div></article>`
+ if($('xrayRestoreAll'))$('xrayRestoreAll').onclick=()=>{excludedNodeIds=[];run()}
+ document.querySelectorAll('.xray-toggle').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.id
+  if(!excludedNodeIds.includes(id))excludedNodeIds.push(id)
+  run()
  })
- for(const id of ['desk','lab','dev'])$(id).hidden=id!==b.dataset.tab
- if(b.dataset.tab==='lab')lab()
-})
+}
 
+// BYOE handlers
+const HOSTING_HTML=`<main><h1>Cloud Hosting Comparison 2026</h1>
+<section><h2>Provider A</h2><p>Starts at $12/month with monthly billing, custom domains, and free SSL certificate.</p></section>
+<section><h2>Provider B</h2><p>Starts at $9/month (<a href="#pb-terms">See terms</a>). Includes custom domain and free SSL certificate.</p><aside id="pb-terms"><p>Billed annually only.</p><p>No month-to-month plan is available.</p></aside></section>
+<section><h2>Provider C</h2><p>Costs $18/month with monthly billing and free SSL certificate.</p></section>
+<section><h2>Provider D</h2><p>Costs $25/month with monthly billing, custom domains, and free SSL certificate.</p></section>
+</main>`
+const MD_SAMPLE=`# Edge Compute Pricing\n\nEdge plan costs $8/month[^edge].\n\n[^edge]: Requires annual commitment ($96 upfront). Monthly billing costs $14.`
+const CSV_SAMPLE=`Provider,Monthly,Custom Domain,SSL\nHostOne,$11,Yes,Free SSL\nHostTwo,$29,Yes,Free SSL`
+
+$('byoeFormat').onchange=()=>{
+ const isUrl=$('byoeFormat').value==='url'
+ $('byoeUrlBox').hidden=!isUrl
+ $('byoeContentBox').hidden=isUrl
+}
+$('byoePresetHosting').onclick=()=>{
+ $('byoeFormat').value='html';$('byoeFormat').onchange()
+ $('byoeContent').value=HOSTING_HTML
+ $('byoeQuery').value="Find a hosting provider under $20 monthly that supports custom domains, has a free SSL certificate and doesn't require annual billing"
+}
+$('byoePresetMarkdown').onclick=()=>{
+ $('byoeFormat').value='markdown';$('byoeFormat').onchange()
+ $('byoeContent').value=MD_SAMPLE
+ $('byoeQuery').value='Edge monthly price'
+}
+$('byoePresetCsv').onclick=()=>{
+ $('byoeFormat').value='csv';$('byoeFormat').onchange()
+ $('byoeContent').value=CSV_SAMPLE
+ $('byoeQuery').value='HostOne'
+}
+$('byoeClear').onclick=()=>{activeByoe=null;updateByoeBanner();switchTo(mode);showView('studio');run()}
+$('byoeRun').onclick=()=>{
+ const fmt=$('byoeFormat').value
+ activeByoe=fmt==='url'?{format:'html',url:$('byoeUrl').value.trim()}:{format:fmt,content:$('byoeContent').value}
+ $('query').value=$('byoeQuery').value.trim()
+ $('budget').value='1024';$('amount').textContent='1024'
+ excludedNodeIds=[]
+ updateByoeBanner()
+ showView('studio')
+ run()
+}
+$('byoePresetHosting').click()
+
+// Time Machine
+async function runTimeMachine(){
+ $('timelineOut').innerHTML='<article>Loading timeline…</article>'
+ const resp=await fetch('/api/v1/time-machine',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:$('tmPlan').value,limit:+$('tmLimit').value,priorFingerprint:$('tmFp').value.trim()||undefined})})
+ const d=await resp.json()
+ const fpBanner=d.fingerprintCheck?`<article class="hero"><small>PRIOR FINGERPRINT CHECK</small><h2>${esc(d.fingerprintCheck.verdict)}</h2><p>Prior ${esc(d.fingerprintCheck.priorFingerprint)} vs. current ${esc(d.fingerprintCheck.currentFingerprint)}</p></article>`:''
+ $('timelineOut').innerHTML=`${fpBanner}<div class="timeline-bar">${d.entries.map(e=>`<div class="timeline-card ${e.invalidatedFromPrior?'stale':''}">
+  <div class="row"><strong>${esc(e.date)}</strong><span class="pill ${e.eligible?'good':'bad'}">${e.eligible?'ELIGIBLE':'INELIGIBLE'}</span></div>
+  <p><strong>Headline:</strong> ${esc(e.headline)}</p>
+  <p><strong>Qualification:</strong> ${esc(e.qualification)}</p>
+  <p><strong>Actual:</strong> $${e.price}/mo · <small>fp ${esc(e.fingerprint)}</small></p>
+  ${e.invalidatedFromPrior?'<small class="tag warn">Citation invalidated from prior snapshot</small>':''}
+ </div>`).join('')}</div>`
+}
+$('tmRun').onclick=runTimeMachine
+
+// Contradictions
+const DEFAULT_CLAIMS=[
+ {source:'Official pricing',sourceType:'official',text:'Starter costs $9/month with annual billing ($108 upfront).'},
+ {source:'Help center',sourceType:'help_center',text:'Starter monthly billing costs $15/month without annual commitment.'},
+ {source:'Blog article',sourceType:'blog',text:'Starter promo $7/month (outdated promotion, expired).'},
+ {source:'Comparison website',sourceType:'third_party',text:'Starter listed at $10/month (unverified third-party summary).'}
+]
+$('contraInput').value=JSON.stringify(DEFAULT_CLAIMS,null,2)
+$('contraReset').onclick=()=>{$('contraInput').value=JSON.stringify(DEFAULT_CLAIMS,null,2);runContradictions()}
+async function runContradictions(){
+ let claims=DEFAULT_CLAIMS
+ try{claims=JSON.parse($('contraInput').value)}catch{}
+ const resp=await fetch('/api/v1/contradictions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({claims})})
+ const d=await resp.json()
+ $('contradictionsOut').innerHTML=`<article class="hero"><small>CONTRADICTION INTELLIGENCE</small><h2>${esc(d.summary)}</h2></article>
+ <article class="scroll"><h2>Claims by Source Precedence</h2><table><thead><tr><th>Source</th><th>Type</th><th>Period</th><th>Amount</th><th>Claim</th></tr></thead><tbody>${d.claims.map(c=>`<tr><td><strong>${esc(c.source)}</strong></td><td>${esc(c.sourceType)}</td><td>${esc(c.period)}</td><td>${c.amount!==null?'$'+c.amount:'—'}</td><td>${esc(c.text)}</td></tr>`).join('')}</tbody></table></article>
+ <article class="scroll"><h2>Detected Pairwise Relations</h2><table><thead><tr><th>From</th><th>To</th><th>Classification</th><th>Explanation</th></tr></thead><tbody>${d.relations.map(r=>`<tr><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td><span class="tag ${r.type==='DIRECT_CONFLICT'?'warn':'safe'}">${esc(r.type)}</span></td><td>${esc(r.explanation)}</td></tr>`).join('')}</tbody></table></article>`
+}
+$('contraRun').onclick=runContradictions
+
+// Battle Arena
+async function runArena(){
+ $('arenaOut').innerHTML='<article>Running retrieval strategies…</article>'
+ const resp=await fetch('/api/v1/arena',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:$('arenaQuery').value,budget:+$('arenaBudget').value})})
+ const d=await resp.json()
+ $('arenaOut').innerHTML=`<article class="scroll"><h2>Battle Arena · ${esc(d.query)} @ ${d.budget} tokens</h2>
+ <table><thead><tr><th>Strategy</th><th>Tokens</th><th>Spans</th><th>Qualification</th><th>Decision</th><th>Latency</th><th>Est. $/1k calls</th></tr></thead>
+ <tbody>${d.strategies.map(s=>`<tr><td><strong>${esc(s.name)}</strong></td><td>${s.tokens}</td><td>${s.spansRecovered} / ${s.requiredSpans}</td><td>${s.qualificationPreserved?'✓ Preserved':'✕ Missed'}</td><td>${esc(s.decision)}</td><td>${s.ms} ms</td><td>$${s.estCostPer1kUsd}</td></tr>`).join('')}</tbody></table></article>`
+}
+$('arenaRun').onclick=runArena
+
+// Benchmarks
 let report
 async function lab(){
  const size=$('size').value
@@ -349,22 +457,21 @@ async function lab(){
   const data=await resp.json()
   if(size!==$('size').value)return
   report=data
-  const rows=data.rows,s=data.summary,h=data.holdout,bc=data.baselineComparison
+  const rows=data.rows,s=data.summary,h=data.holdout,ds=data.diverseSuite,bc=data.baselineComparison
   $('scores').innerHTML=`<article class="hero">${metrics([
    ['Regression suite',data.correct+' / '+s.total],
-   ['Curated checks',h.passed+' / '+h.total],
-   ['Token savings · '+s.compressedCases+' complete',s.tokenSavingsPct===null?'N/A':s.tokenSavingsPct+'%'],
+   ['Holdout suite',h.passed+' / '+h.total],
+   ['Diverse unseen suite',ds.passed+' / '+ds.total],
    ['Separated footnotes (CK vs FW)',bc.clauseKeepComplete+'/'+bc.cases+' vs '+bc.fixedWindowComplete+'/'+bc.cases],
    ['Fixed-window leaks',bc.fixedWindowCrossPlanLeaks+' / '+bc.cases],
-   ['Latency (p50 / p95)',s.p50Ms+' / '+s.p95Ms+' ms']
+   ['Token savings',s.tokenSavingsPct===null?'Refused':s.tokenSavingsPct+'%']
   ])}</article>
-  <article class="scroll"><h2>Curated checks (${h.passed} / ${h.total})</h2><p>Separated from regression catalog: cross-plan isolation, table row-key inheritance, definition lists, broken references, cycles, compatibility vs conflict, and scoped GitHub rules.</p><table><thead><tr><th>Case</th><th>Check</th><th>Status</th><th>Actual</th><th>Time</th></tr></thead><tbody>${h.items.map(i=>'<tr><td>'+esc(i.id)+'</td><td>'+esc(i.label)+'</td><td>'+(i.passed?'✓ PASS':'× FAIL')+'</td><td>'+esc(i.actual)+'</td><td>'+i.ms+' ms</td></tr>').join('')}</tbody></table></article>
-  <article class="scroll"><h2>Equal-budget baseline comparison (separated footnotes @ ${bc.budget} tokens)</h2><p>Compares ClauseKeep dependency expansion against a contiguous fixed-window chunk starting at the top match under the same token budget.</p><table><thead><tr><th>Plan</th><th>ClauseKeep tokens</th><th>ClauseKeep complete</th><th>Fixed-window nodes</th><th>Fixed-window complete</th><th>Cross-plan leak</th></tr></thead><tbody>${bc.rows.map(r=>'<tr><td>'+esc(r.plan)+'</td><td>'+r.ckTokens+'</td><td>'+(r.ckComplete?'✓ Yes':'× No')+'</td><td>'+r.fwNodes+'</td><td>'+(r.fwHasNote?'✓ Yes':'× No')+'</td><td>'+(r.fwLeaked?'⚠ Yes':'✓ None')+'</td></tr>').join('')}</tbody></table></article>
-  <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><p>Results cached per instance and budget. Times include local evaluation only.</p><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Required tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.required,r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table></article>`
+  <article class="scroll"><h2>Diverse Unseen-Layout Evaluation (${ds.passed} / ${ds.total})</h2><p>Tests multi-plan comparison, conditional filtering, negative feature checks, Vite 6 vs. Vite 7, multi-paragraph footnotes, "See terms" links, Markdown, CSV, universal hosting search, and X-Ray ablation.</p><table><thead><tr><th>Case</th><th>Query</th><th>Status</th><th>Passed</th><th>Tokens</th></tr></thead><tbody>${ds.items.map(i=>`<tr><td>${esc(i.id)}</td><td>${esc(i.query)}</td><td>${esc(i.status)}</td><td>${i.passed?'✓ PASS':'× FAIL'}</td><td>${i.tokens}</td></tr>`).join('')}</tbody></table></article>
+  <article class="scroll"><h2>Equal-budget baseline comparison (separated footnotes @ ${bc.budget} tokens)</h2><table><thead><tr><th>Plan</th><th>ClauseKeep tokens</th><th>ClauseKeep complete</th><th>Fixed-window nodes</th><th>Fixed-window complete</th><th>Cross-plan leak</th></tr></thead><tbody>${bc.rows.map(r=>`<tr><td>${esc(r.plan)}</td><td>${r.ckTokens}</td><td>${r.ckComplete?'✓ Yes':'× No'}</td><td>${r.fwNodes}</td><td>${r.fwHasNote?'✓ Yes':'× No'}</td><td>${r.fwLeaked?'⚠ Yes':'✓ None'}</td></tr>`).join('')}</tbody></table></article>
+  <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.returned??'—',r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table></article>`
   $('download').disabled=false
  }catch{$('scores').textContent='Benchmark unavailable. Please retry.'}
 }
-
 $('size').onchange=lab
 $('download').onclick=()=>{
  const link=document.createElement('a')
@@ -373,11 +480,22 @@ $('download').onclick=()=>{
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 
+async function loadProduckIntel(){
+ $('produckIntelOut').innerHTML='<article>Loading Produck telemetry…</article>'
+ const d=await (await fetch('/api/v1/produck/intelligence')).json()
+ const rt=d.runtime
+ const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No Produck runtime calls yet in this instance.</span>'
+ $('produckIntelOut').innerHTML=`<article class="hero"><small>LIVE HOSTED PRODUCK MCP TELEMETRY</small><h2>Endpoint: ${esc(d.endpoint)} (${d.configured?'Configured':'Header key mode'})</h2>${metrics([['Total runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Retries recovered',rt.retriesRecovered]])}</article>
+ <article><h2>APIs Executed via Produck</h2><div class="tags">${apis}</div><p class="sub" style="margin-top:10px">${esc(d.cliPluginStatus)}</p></article>
+ <article class="scroll"><h2>Recent Produck Runtime Executions</h2><table><thead><tr><th>Time</th><th>OK</th><th>Status</th><th>APIs</th><th>Tokens</th><th>Latency</th></tr></thead><tbody>${rt.recentExecutions.map(e=>`<tr><td>${esc(e.ts)}</td><td>${e.ok?'✓':'×'}</td><td>${esc(e.status||e.code||'—')}</td><td>${esc((e.usedApis||[]).join(', '))}</td><td>${e.tokens??'—'}</td><td>${e.ms} ms</td></tr>`).join('')||'<tr><td colspan="6">Run a Produck MCP query in Search Studio to populate live execution telemetry.</td></tr>'}</tbody></table></article>
+ <article><h2>Verified Test Suites &amp; Git History</h2><p>${d.verification.testSuites.map(s=>'<code>'+esc(s)+'</code>').join(' ')}</p><pre style="margin-top:10px">${esc(d.verification.gitHistory.join('\n')||'Unavailable inside container image')}</pre></article>`
+}
+
 $('sample').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Starter',mode:'fixture',billing:'monthly',limit:10,budget:512})+"'"
-$('sampleLive').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'CPU time per HTTP request',mode:'live',site:'Cloudflare',planTier:'paid',budget:512})+"'"
-$('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/search -H \"x-produck-key: $PRODUCK_API_KEY\" -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'produck',ownership:'enterprise',budget:512})+"'"
+$('sampleLive').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Does Vite 6 support Node.js 18?',mode:'live',site:'Vite',runtimeVersion:'18.20.0',budget:512})+"'"
+$('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'produck',ownership:'enterprise',budget:512})+"'"
 $('mcp').textContent=location.origin+'/mcp'
-$('sampleMcp').textContent="curl -X POST "+location.origin+"/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '"+JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_evidence',arguments:{query:'Starter',budget:512}}})+"'"
+$('sampleMcp').textContent="curl -X POST "+location.origin+"/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '"+JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_evidence',arguments:{query:'Compare Starter and Studio monthly prices',budget:512}}})+"'"
 
 function bindCopy(btnId,srcId,label){
  $(btnId).onclick=async()=>{
@@ -392,3 +510,24 @@ bindCopy('copy','sample','Copy fixture curl')
 bindCopy('copyLive','sampleLive','Copy live curl')
 bindCopy('copyProduck','sampleProduck','Copy Produck curl')
 bindCopy('copyMcp','sampleMcp','Copy MCP request')
+
+const qp=new URLSearchParams(location.search)
+if(qp.has('q')||qp.has('mode')){
+ const m=qp.get('mode')
+ restore({
+  ...initial,
+  mode:['fixture','live','produck'].includes(m)?m:'fixture',
+  profile:qp.get('profile')||'general',
+  query:qp.get('q')||initial.query,
+  budget:Number(qp.get('budget'))||initial.budget,
+  billing:qp.get('billing')||initial.billing,
+  change:qp.get('change')||initial.change,
+  limit:qp.has('limit')?Number(qp.get('limit')):initial.limit,
+  site:qp.get('site')||'',
+  ownership:qp.get('ownership')||'unknown',
+  planTier:qp.get('planTier')||'unknown',
+  runtimeVersion:qp.get('runtimeVersion')||''
+ })
+}else{
+ run()
+}

@@ -6,6 +6,35 @@ import {evaluate,tokens,detectSafetyWarnings} from './engine.js'
 export const DEFAULT_PRODUCK_URL='https://agentic.tryproduck.com/mcp'
 const REQUEST_TIMEOUT_MS=20000
 
+const runtimeStats={
+ totalRuns:0,
+ succeeded:0,
+ failed:0,
+ retriesRecovered:0,
+ apiUsage:{},
+ recentExecutions:[]
+}
+
+export function getProduckTelemetry(){
+ return {
+  endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,
+  configured:Boolean(process.env.PRODUCK_API_KEY),
+  runtime:{...runtimeStats,apiUsage:{...runtimeStats.apiUsage},recentExecutions:[...runtimeStats.recentExecutions]},
+  cliPluginStatus:'CLI workflow replay / produck check not executed inside Cloud Run runtime; metrics above reflect real hosted Produck MCP search() + execute() invocations only.'
+ }
+}
+
+function recordRun(entry){
+ runtimeStats.totalRuns++
+ if(entry.ok)runtimeStats.succeeded++
+ else runtimeStats.failed++
+ for(const api of entry.usedApis||[]){
+  runtimeStats.apiUsage[api]=(runtimeStats.apiUsage[api]||0)+1
+ }
+ runtimeStats.recentExecutions.unshift(entry)
+ runtimeStats.recentExecutions=runtimeStats.recentExecutions.slice(0,12)
+}
+
 export class ProduckError extends Error{
  constructor(message,code='PRODUCK_UNAVAILABLE',status=503){
   super(message)
@@ -25,7 +54,9 @@ export async function withRetry(fn,{retries=2,baseDelayMs=250}={}){
  let lastErr
  for(let attempt=0;attempt<=retries;attempt++){
   try{
-   return await fn(attempt)
+   const res=await fn(attempt)
+   if(attempt>0)runtimeStats.retriesRecovered++
+   return res
   }catch(err){
    lastErr=err
    if(attempt===retries||!isRetryable(err))throw err
@@ -141,7 +172,7 @@ function toFallbackNodes(discovered,executed,source){
  return nodes
 }
 
-export async function runProduckWorkflow({query,token,budget=512,ownership='unknown',planTier='unknown',runtimeVersion='',endpoint=process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL},emit=()=>{}){
+export async function runProduckWorkflow({query,token,budget=512,ownership='unknown',planTier='unknown',runtimeVersion='',profile='general',excludedNodeIds=[],endpoint=process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL},emit=()=>{}){
  const start=performance.now()
  const step=(label,detail)=>emit({label,detail,ms:Math.round(performance.now()-start)})
  if(!token||!String(token).trim()){
@@ -210,7 +241,7 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
   const produckMeta=summarizeProduckMeta(discovered,executed,targetUrl,usedApis)
 
   if(typeof scrapedHtml==='string'&&scrapedHtml.length>100&&scrapedHtml.length<=2000000&&targetUrl?.startsWith('https://')){
-   const evaluated=evaluate({query,budget,ownership,planTier,runtimeVersion},{html:scrapedHtml,url:targetUrl,fetched:new Date().toISOString()})
+   const evaluated=evaluate({query,budget,ownership,planTier,runtimeVersion,profile,excludedNodeIds},{html:scrapedHtml,url:targetUrl,fetched:new Date().toISOString()})
    if(evaluated.trace.candidates.length&&evaluated.status!=='INSUFFICIENT_EVIDENCE'){
     const extraNotes=(executed?.extra||[]).filter(x=>x?.status===200&&x?.body).map(x=>({
      site:String(x.route_id||'produck').split(':')[0],
@@ -223,6 +254,7 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
      ...extraNotes
     ]
     evaluated.trace.produck=produckMeta
+    recordRun({ts:new Date().toISOString(),ok:true,status:evaluated.status,usedApis,tokens:evaluated.minimum,ms:Math.round(performance.now()-start)})
     step('Parse & pack HTML',evaluated.minimum+' tokens required • '+budget+' allowed')
     step('Evaluate',evaluated.status)
     return evaluated
@@ -239,6 +271,7 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
    ?'Retrieved multi-service evidence via Produck MCP ('+(usedApis.join(' + ')||'search + execute')+'). Review source provenance before acting.'
    :'Increase the evidence budget to '+minimum+' tokens.'
 
+  recordRun({ts:new Date().toISOString(),ok:true,status,usedApis,tokens:minimum,ms:Math.round(performance.now()-start)})
   step('Pack evidence',minimum+' tokens required • '+budget+' allowed')
   step('Evaluate',status)
 
@@ -266,6 +299,9 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
     produck:produckMeta
    }
   }
+ }catch(err){
+  recordRun({ts:new Date().toISOString(),ok:false,code:err?.code||'ERROR',ms:Math.round(performance.now()-start)})
+  throw err
  }finally{
   await client?.close().catch(()=>{})
  }
