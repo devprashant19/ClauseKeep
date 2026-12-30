@@ -105,7 +105,7 @@ td,th{padding:9px;border-bottom:1px solid var(--line)}
 footer{border-top:1px solid var(--line);padding:20px 0}
 [hidden]{display:none!important}
 @media(max-width:950px){
- .grid{grid-template-columns:1fr}
+ .grid{grid-template-columns:minmax(0,1fr)}
  .bar{gap:10px;flex-wrap:wrap;padding:12px 0}
  .wrap{width:94%}
 }
@@ -113,20 +113,22 @@ footer{border-top:1px solid var(--line);padding:20px 0}
  nav{order:3;width:100%;gap:0}
  nav button{padding:8px;font-size:13px}
  .intro{align-items:start;flex-direction:column}
- .pair{grid-template-columns:1fr}
- .search input{font-size:15px}
- .search{gap:5px;padding:10px}
+ .pair{grid-template-columns:minmax(0,1fr)}
+ .search input{font-size:15px;width:100%;min-width:0}
+ .search{gap:6px;padding:10px}
  .search span{display:none}
- .primary{padding:10px}
+ .primary{padding:10px 14px;flex-shrink:0}
  .graph{display:block}
  .graph>div{width:100%}
  .graph>div+div .node:before{display:none}
  article,.card{padding:15px}
- .row{flex-wrap:wrap}
+ .row{flex-wrap:wrap;gap:8px}
+ .hint>span{min-width:0;max-width:100%}
+ .tour button,.presets button{max-width:100%;white-space:normal;text-align:left}
  .metrics b{font-size:17px}
- .controls,#sim{gap:8px}
+ .controls,#sim{gap:8px;justify-content:flex-start}
  .bar a{font-size:12px}
- .hint{gap:0}
+ .hint{gap:6px}
  .metrics small{font-size:11px}
 }
 @media(prefers-reduced-motion:no-preference){
