@@ -251,9 +251,9 @@ async function executeSearch(rawBody,parsed,headers,emit,ip='unknown'){
  return runProduckWorkflow({...parsed,...flags,token},emit)
 }
 
-export async function compact(input,headers={},ip){
+export async function compact(input,headers={},ip,rawBody=input){
  const parsed=schema.parse(input)
- const {trace,...result}=await executeSearch(input,parsed,headers,undefined,ip)
+ const {trace,...result}=await executeSearch(rawBody,parsed,headers,undefined,ip)
  return result
 }
 
@@ -283,7 +283,8 @@ app.post('/mcp',async(req,res)=>{
   inputSchema:schema.shape
  },async input=>{
   try{
-   return {content:[{type:'text',text:JSON.stringify(await compact(input,req.headers,req.ip))}]}
+   const rawArgs=req.body?.params?.arguments||input
+   return {content:[{type:'text',text:JSON.stringify(await compact(input,req.headers,req.ip,rawArgs))}]}
   }catch(err){
    if(err instanceof ProduckError){
     return {isError:true,content:[{type:'text',text:JSON.stringify({error:err.message,code:err.code})}]}
