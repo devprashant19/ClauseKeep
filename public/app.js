@@ -214,6 +214,34 @@ function renderProduckCard(t,r){
  return `<article><div class="row"><h2>Produck MCP multi-service composition</h2><small>${esc((p.usedApis||[]).length+' live APIs')}</small></div><div class="tags">${badges}${fxLine}</div>${tavCompare}</article>`
 }
 
+function focusEvidence(nodes,selected){
+ const root=document.querySelector('.graph')
+ if(!root)return
+ const buttons=[...root.querySelectorAll('.node')]
+ const adjacent=new Set(nodes.filter(n=>n.refs.includes(selected.id)).map(n=>n.id).concat(selected.refs))
+ for(const b of buttons){
+  b.setAttribute('aria-pressed',String(b.dataset.id===selected.id))
+  b.classList.toggle('related',adjacent.has(b.dataset.id))
+ }
+ const first=buttons[0]
+ let svg=root.querySelector('svg')
+ if(!svg){
+  svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('aria-hidden','true')
+  root.prepend(svg)
+ }
+ const box=root.getBoundingClientRect(),a=first.getBoundingClientRect()
+ const x=a.right-box.left,y=a.top+a.height/2-box.top
+ svg.replaceChildren()
+ for(const b of buttons.slice(1)){
+  const rect=b.getBoundingClientRect(),toX=rect.left-box.left,toY=rect.top+rect.height/2-box.top
+  const path=document.createElementNS(svg.namespaceURI,'path')
+  path.setAttribute('d','M '+x+' '+y+' C '+(x+38)+' '+y+' '+(toX-38)+' '+toY+' '+toX+' '+toY)
+  path.setAttribute('stroke',b.classList.contains('conflict')?'#c94d37':b.classList.contains('active')||b.classList.contains('related')?'#07966a':'#adc8be')
+  svg.append(path)
+ }
+}
+let mapObserver
 function render(r,a){
  const {trace:t,...agent}=r
  const live=a.mode==='live',produck=a.mode==='produck',nodes=t.evidence,conflictSet=new Set(t.conflicts||[])
@@ -231,16 +259,22 @@ function render(r,a){
   :''
  const warnCount=t.safetyWarnings?.length||0
  const safetyPill='<span class="tag '+(warnCount?'warn':'safe')+'">'+(warnCount?'⚠ '+warnCount+' possible directive(s) detected':'✓ 0 injection markers')+'</span>'
+ const savings=r.packet&&t.fullTokens?Math.round((1-r.minimum/t.fullTokens)*100):null
+ const capacity=Math.min(100,r.minimum*100/a.budget)
  const highlightContext=nodes.map(n=>n.kind==='note'||conflictSet.has(n.id)?'<mark>'+esc(n.text)+'</mark>':esc(n.text)).join(' · ')
  $('results').innerHTML=`
  <article class="hero"><div class="row"><small>${produck?'PRODUCK MCP ROUTER':live?'LIVE DOCUMENTATION':'NORTHSTAR / '+esc(a.change.toUpperCase())}</small><span class="pill ${['MATCH','SUPPORTED'].includes(r.status)?'good':''}">${esc(r.status.replaceAll('_',' '))}</span></div>
  <h2>${esc(r.reason)}</h2>
  ${renderDiff(last,{a,r})}
- ${metrics([['Source spans',t.passages],['Packet / budget',(r.packet?r.minimum:'—')+' / '+a.budget],['Full text tokens',t.fullTokens]])}</article>
+ ${metrics([['Source spans',t.passages],['Packet / budget',(r.packet?r.minimum:'—')+' / '+a.budget],['Full text tokens',t.fullTokens]])}
+ <div class="meter"><i style="width:${capacity}%;background:${r.minimum>a.budget?'#ffc46a':'#8df3c8'}"></i></div>
+ <div class="row"><small>${savings===null?'Packet withheld':Math.abs(savings)+'% '+(savings>=0?'smaller':'larger')+' than extracted text'}</small>
+ ${!produck&&nodes.length&&!t.missing.length&&r.minimum<=1024?'<button id="boundary">Test '+(a.budget>=r.minimum?'one token short':'minimum budget')+' ↗</button>':''}</div></article>
  ${renderProduckCard(t,r)}
  <article><div class="row"><h2>Evidence map</h2><span class="row">${safetyPill}<small>${nodes.length} selected spans</small></span></div>
  ${nodes.length?'<div class="graph"><div>'+node(nodes[0],0)+'</div><div>'+nodes.slice(1).map((n,i)=>node(n,i+1)).join('')+'</div></div>':''}
  <div id="inspector"></div>
+ ${a.mode==='fixture'&&nodes.length?'<div class="experiment"><button id="removeNote">'+(a.change==='missing'?'Restore footnote':'Remove footnote')+'</button><button id="revision">'+(a.change==='revised'?'Compare original':'Apply revised pricing')+'</button></div>':''}
  ${t.missing.length?'<p>Unresolved links · '+esc(t.missing.join(', '))+'</p>':''}
  <p class="sub">${r.packet?'Included in agent packet':'Diagnostic preview only · no packet returned'} · ${r.minimum} tokens to pack</p>
  ${(live||produck)&&t.fetched?'<a target="_blank" rel="noopener" href="'+esc(r.source)+'">Open source ↗</a> <small>'+esc(t.fetched)+'</small>':''}
@@ -249,10 +283,25 @@ function render(r,a){
  <details><summary>Ranking &amp; source availability</summary>${sourceLog}${altLog}${t.candidates.map(n=>'<p>'+n.score.toFixed(2)+' · '+esc(n.text)+'</p>').join('')}</details>
  <details><summary>Inspect API response</summary><pre>${json(agent)}</pre></details></article>`
  last={a,r}
+ if($('boundary'))$('boundary').onclick=()=>restore({...a,budget:a.budget>=r.minimum?r.minimum-1:r.minimum})
+ if($('removeNote')){
+  $('removeNote').onclick=()=>restore({...a,change:a.change==='missing'?'normal':'missing'})
+  $('revision').onclick=()=>restore({...a,change:a.change==='revised'?'normal':'revised'})
+ }
+ mapObserver?.disconnect()
+ const graph=document.querySelector('.graph')
+ if(graph){
+  mapObserver=new ResizeObserver(()=>{
+   const n=nodes.find(x=>x.id===graph.querySelector('.active')?.dataset.id)
+   if(n)focusEvidence(nodes,n)
+  })
+  mapObserver.observe(graph)
+ }
  document.querySelectorAll('.node').forEach((b,idx)=>b.onclick=()=>{
   const n=nodes.find(x=>x.id===b.dataset.id)
   if(!n)return
   document.querySelectorAll('.node').forEach(el=>el.classList.toggle('active',el===b))
+  focusEvidence(nodes,n)
   const isConflict=conflictSet.has(n.id)
   $('inspector').innerHTML='<small>'+esc(n.id)+' · '+esc(roleLabel(n,idx))+' · references '+esc(n.refs.join(', ')||'none')+'</small><p class="quote'+(isConflict?' conflict':'')+'">'+esc(n.text)+'</p>'
  })

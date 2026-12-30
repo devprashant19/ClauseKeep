@@ -139,3 +139,18 @@ footer{border-top:1px solid var(--line);padding:20px 0;flex-wrap:wrap}
  article,li{animation:rise .24s ease-out}
  @keyframes rise{from{opacity:.35;transform:translateY(4px)}}
 }
+
+.meter{height:6px;margin:18px 0 8px;border-radius:6px;overflow:hidden;background:#ffffff26}
+.meter i{display:block;height:100%;border-radius:inherit}
+#boundary{color:#bcffdf;background:#ffffff14;font-size:12px}
+#boundary:hover{background:#ffffff28}
+.graph{position:relative;gap:64px}
+.graph>div{min-width:0;z-index:1}
+.graph>svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:1.8;pointer-events:none}
+.graph>div+div .node:before{display:none}
+.graph .node.related{border-color:#6ac6a3}
+.graph .node.active{background:#104c39;color:#fff;border-color:#104c39}
+.graph .node.active small{color:#a3f5cf}
+.experiment{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.experiment button{border:1px solid #c7dcd3;font-size:12px;color:#07573c}
+@media(max-width:680px){.graph>svg{display:none}}
