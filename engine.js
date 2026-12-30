@@ -1,5 +1,5 @@
 import {parse,rank,expand} from './indexer.js'
-import {interpretQuery,extractOfferCandidates,evaluateConditionalOffers} from './constraints.js'
+import {interpretQuery,extractOfferCandidates,evaluateConditionalOffers,comparePrice,formatMoney,matchTermInText} from './constraints.js'
 import {analyzeContradictions,buildTrustReport} from './contradictions.js'
 import {getEncoding} from 'js-tiktoken'
 import {createHash} from 'node:crypto'
@@ -158,21 +158,46 @@ export function evaluate(input,doc={}){
  const wall=isCustomDoc?isInaccessiblePage(nodes,html):false
 
  // 1. Universal Multi-Offer / Comparison / Filter Path (works on Northstar AND arbitrary unseen docs!)
- const offers=wall?[]:extractOfferCandidates(nodes,excludedNodeIds)
- if(!wall&&(constraints.intent==='compare'||constraints.intent==='filter')&&offers.length>=2){
+ const skipOfferPath=constraints.intent==='version_check'||/docs\.github\.com|developers\.cloudflare\.com/i.test(source)
+ const offers=wall||skipOfferPath?[]:extractOfferCandidates(nodes,excludedNodeIds)
+ const runUniversalOfferPath=!wall&&!skipOfferPath&&(
+  ((constraints.intent==='compare'||constraints.intent==='filter')&&offers.length>=2)
+  ||(isCustomDoc&&offers.length>=1&&['compare','filter','feature_check'].includes(constraints.intent))
+ )
+ if(runUniversalOfferPath){
   const targetOffers=constraints.intent==='compare'&&constraints.plansMentioned.length>=2
    ?offers.filter(o=>constraints.plansMentioned.some(p=>p.toLowerCase()===o.name.toLowerCase()))
    :offers
   if(targetOffers.length){
    const matrix=evaluateConditionalOffers(targetOffers,constraints)
    const eligibleOffers=matrix.filter(m=>m.decision==='ELIGIBLE')
-   const packRows=constraints.intent==='filter'&&eligibleOffers.length?eligibleOffers:matrix
+   const byNearest=[...matrix].sort((a,b)=>{
+    if(a.price===null&&b.price===null)return 0
+    if(a.price===null)return 1
+    if(b.price===null)return -1
+    return constraints.maxPrice!==null
+     ?Math.abs(a.price-constraints.maxPrice)-Math.abs(b.price-constraints.maxPrice)
+     :a.price-b.price
+   })
+   const packRows=constraints.intent==='filter'
+    ?(eligibleOffers.length?eligibleOffers:[byNearest[0]])
+    :matrix
    const seen=new Set(),evidence=[],missing=[]
-   for(const row of packRows){
+   const appendOffer=row=>{
     const offer=targetOffers.find(o=>o.name===row.name)
     for(const m of offer.missing)if(!missing.includes(m))missing.push(m)
     for(const ev of offer.evidence){
      if(!seen.has(ev.id)){seen.add(ev.id);evidence.push(ev)}
+    }
+   }
+   for(const row of packRows)appendOffer(row)
+   if(constraints.intent==='filter'&&!eligibleOffers.length){
+    for(const extra of byNearest.slice(1)){
+     const trial=[...evidence]
+     const trialSeen=new Set(seen)
+     const offer=targetOffers.find(o=>o.name===extra.name)
+     for(const ev of offer.evidence)if(!trialSeen.has(ev.id)){trialSeen.add(ev.id);trial.push(ev)}
+     if(tokens({source,evidence:trial})<=budget)appendOffer(extra)
     }
    }
    const packet={source,evidence},minimum=tokens(packet)
@@ -186,15 +211,15 @@ export function evaluate(input,doc={}){
     status='BUDGET_TOO_SMALL'
     reason='Increase the evidence budget to '+minimum+' tokens for multi-offer verification.'
    }else if(constraints.intent==='compare'){
-    const summary=matrix.map(m=>`${m.name}: ${m.price!==null?'$'+m.price+'/mo ('+effectiveBilling+')':m.decision}`).join(' vs ')
+    const summary=matrix.map(m=>`${m.name}: ${m.price!==null?formatMoney(m.price,m.currency)+'/mo ('+effectiveBilling+')':m.decision}`).join(' vs ')
     status='SUPPORTED'
     reason='Comparison ('+effectiveBilling+'): '+summary+'.'
    }else{
     const eligible=matrix.filter(m=>m.decision==='ELIGIBLE')
     status=eligible.length?'MATCH':'UNSUPPORTED'
     reason=eligible.length
-     ?`${eligible.length} of ${matrix.length} offers qualify (${eligible.map(e=>`${e.name} $${e.price}/mo`).join(', ')}).`
-     :`0 of ${matrix.length} offers satisfy all constraints (${matrix.map(m=>`${m.name}: ${m.reason}`).slice(0,3).join('; ')}).`
+     ?`${eligible.length} of ${matrix.length} offers qualify (${eligible.map(e=>`${e.name} ${formatMoney(e.price,e.currency)}/mo`).join(', ')}).`
+     :`0 of ${matrix.length} offers satisfy all constraints (closest: ${byNearest.map(m=>`${m.name}: ${m.reason}`).slice(0,3).join('; ')}).`
    }
    const trustReport=buildTrustReport({evidence,missing,conflicts:[],safetyWarnings,sources:[{site:source,url:source,ok:true}],fetched:doc.fetched,constraints,status})
    const result={status,reason,price:null,rate:null,minimum,budget,source,fingerprint,
@@ -258,11 +283,12 @@ export function evaluate(input,doc={}){
   const combined=evidence.map(n=>n.text).join(' ')
   const evaluated=evaluateConditionalOffers([{
    name:plan?plan[0]:'Source',
+   currency:constraints.currency||'USD',
+   rawText:combined,
    monthlyPrice:null,annualPrice:null,listedPrice:null,annualRequired:false,hasMonthlyOption:true,
    features:Object.fromEntries(constraints.requiredFeatures.map(f=>{
-    const re=new RegExp(f.replace(/\s+/g,'\\s+'),'i')
-    if(new RegExp('(?:no|without|excludes?|not\\s+include)\\s+'+re.source,'i').test(combined))return [f,false]
-    if(re.test(combined))return [f,true]
+    const m=matchTermInText(f,combined)
+    if(m!==null)return [f,m]
     if(/\bincludes\b/i.test(combined))return [f,false]
     return [f,null]
    })),
@@ -335,8 +361,10 @@ export function evaluate(input,doc={}){
    const value=note.match(effectiveBilling==='monthly'?/Monthly billing costs \$(\d+)/:/\$(\d+) requires annual/)
    if(value){
     price=Number(value[1])
-    status=price<=effectiveLimit?'MATCH':'EXCEEDS_LIMIT'
-    reason='$'+price+'/mo '+(effectiveBilling==='monthly'?'with monthly billing':'billed annually ($'+price*12+' upfront)')+' is '+(price<=effectiveLimit?'within':'above')+' your $'+effectiveLimit+'/mo limit.'
+    const op=constraints.priceOperator||'lte'
+    const passes=comparePrice(price,effectiveLimit,op)
+    status=passes?'MATCH':'EXCEEDS_LIMIT'
+    reason='$'+price+'/mo '+(effectiveBilling==='monthly'?'with monthly billing':'billed annually ($'+price*12+' upfront)')+' '+(passes?(op==='lt'?'is strictly under':'is within'):(op==='lt'?'is not strictly under':'is above'))+' your $'+effectiveLimit+'/mo limit.'
    }
   }
  }else if(top){

@@ -86,3 +86,34 @@ test('contradiction analyzer classifies compatible, outdated, unverified, and di
  assert.equal(bad.hasConflict,true)
  assert.equal(bad.conflicts.length,1)
 })
+
+test('strict boundary comparators, currencies, arbitrary terms, and contractual exceptions',()=>{
+ // Strict under $7 MUST exclude Solo ($7)
+ const strictUnder7=evaluate({query:'Which plans cost under $7 monthly?'})
+ assert.equal(strictUnder7.status,'UNSUPPORTED')
+ assert.ok(!/Solo \$7\/mo\)/.test(strictUnder7.reason))
+
+ // Inclusive at most $7 MUST include Solo ($7)
+ const atMost7=evaluate({query:'Which plans cost at most $7 monthly?'})
+ assert.equal(atMost7.status,'MATCH')
+ assert.match(atMost7.reason,/Solo \$7\/mo/)
+
+ // Unseen EU currency + arbitrary open-vocab features + contractual exception
+ const euHtml=`<main><h1>EU Vault Tiers</h1>
+  <section><h2>VaultCore</h2><p>Costs €14/month with monthly billing, BYOK encryption, and zero-downtime PITR.</p></section>
+  <section><h2>VaultPromo</h2><p>Starts at €9/month<a href="#vp">*</a> with BYOK encryption and zero-downtime PITR.</p><aside id="vp">* Introductory rate; renews at €29/month. Requires annual commitment and setup fee.</aside></section>
+  <section><h2>VaultUSD</h2><p>Costs $12/month with BYOK encryption and zero-downtime PITR.</p></section>
+ </main>`
+ const res=evaluate({
+  query:'Find a provider under €18 monthly that supports BYOK encryption and zero-downtime PITR without setup fee',
+  budget:1024
+ },{html:euHtml,url:'byoe:eu'})
+ assert.equal(res.status,'MATCH')
+ const byName=Object.fromEntries(res.trace.matrix.map(m=>[m.name,m]))
+ assert.equal(byName['VaultCore'].decision,'ELIGIBLE')
+ assert.equal(byName['VaultCore'].currency,'EUR')
+ assert.equal(byName['VaultPromo'].decision,'REJECTED')
+ assert.ok(byName['VaultPromo'].exceptions.some(e=>/Introductory|Renews|annual/i.test(e)))
+ assert.equal(byName['VaultUSD'].decision,'NEEDS_EVIDENCE')
+ assert.match(byName['VaultUSD'].reason,/USD.*EUR/)
+})
