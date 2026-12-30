@@ -40,13 +40,13 @@ function parseToolPayload(res){
  try{
   const parsed=JSON.parse(raw)
   if(parsed&&typeof parsed==='object'&&'result' in parsed){
-   if(parsed.error)throw new ProduckError(String(parsed.error),'PRODUCK_TOOL_ERROR',502)
+   if(parsed.error)throw new ProduckError('Produck returned an upstream error.','PRODUCK_TOOL_ERROR',502)
    return parsed.result
   }
   return parsed
  }catch(err){
   if(err instanceof ProduckError)throw err
-  return raw
+  throw new ProduckError('No structured response from Produck.','PRODUCK_SCHEMA_ERROR',502)
  }
 }
 
@@ -131,9 +131,9 @@ function toFallbackNodes(discovered,executed,source){
   add('note','Exa discovered sources: '+exaResults.slice(0,3).map(r=>`${r.title||r.url} (${r.url})`).join(' | '))
  }
  for(const ex of executed?.extra||[]){
-  if(ex?.body&&typeof ex.body==='object')add('note',`${ex.route_id||'extra'}: ${JSON.stringify(ex.body)}`)
+  if(ex?.status===200&&ex?.body&&typeof ex.body==='object')add('note',`${ex.route_id||'extra'}: ${JSON.stringify(ex.body)}`)
  }
- if(!nodes.length&&executed)add('passage',typeof executed==='string'?executed:JSON.stringify(executed))
+ if(!nodes.length)return []
  if(discovered?.providers?.length){
   add('note','Produck search() providers: '+discovered.providers.map(p=>p.id).join(', '))
  }
@@ -184,17 +184,19 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
 
   const searchRes=await withRetry(()=>client.callTool({name:searchTool,arguments:{code:buildSearchCode(query)}}))
   if(searchRes?.isError){
-   throw new ProduckError('Produck search() failed: '+String(parseToolPayload(searchRes)).slice(0,180),'PRODUCK_SEARCH_FAILED',502)
+   throw new ProduckError('Produck search() failed.','PRODUCK_SEARCH_FAILED',502)
   }
   const discovered=parseToolPayload(searchRes)
   const routeCount=discovered?.readyRoutes?.length||discovered?.providers?.length||0
   step('Produck search()',routeCount+' providers/routes discovered')
 
-  const execRes=await withRetry(()=>client.callTool({name:executeTool,arguments:{code:buildExecuteCode(query)}}))
+  // Never replay a potentially billable execution after an ambiguous failure.
+  const execRes=await client.callTool({name:executeTool,arguments:{code:buildExecuteCode(query)}})
   if(execRes?.isError){
-   throw new ProduckError('Produck execute() failed: '+String(parseToolPayload(execRes)).slice(0,180),'PRODUCK_EXECUTE_FAILED',502)
+   throw new ProduckError('Produck execute() failed.','PRODUCK_EXECUTE_FAILED',502)
   }
   const executed=parseToolPayload(execRes)
+  if(!executed||typeof executed!=='object')throw new ProduckError('Invalid provider response.','PRODUCK_SCHEMA_ERROR',502)
   const usedApis=[
    executed?.tavily?.status===200?'Tavily':null,
    executed?.exa?.status===200?'Exa':null,
@@ -204,10 +206,10 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
   step('Produck execute()',usedApis.length?usedApis.join(' + ')+' succeeded':'Multi-service call completed')
 
   const scrapedHtml=executed?.scraped?.body?.data?.html
-  const targetUrl=executed?.targetUrl
+  const targetUrl=typeof executed.targetUrl==="string"&&executed.targetUrl.startsWith("https://")?executed.targetUrl:null
   const produckMeta=summarizeProduckMeta(discovered,executed,targetUrl,usedApis)
 
-  if(typeof scrapedHtml==='string'&&scrapedHtml.length>100&&targetUrl){
+  if(typeof scrapedHtml==='string'&&scrapedHtml.length>100&&scrapedHtml.length<=2000000&&targetUrl?.startsWith('https://')){
    const evaluated=evaluate({query,budget,ownership,planTier,runtimeVersion},{html:scrapedHtml,url:targetUrl,fetched:new Date().toISOString()})
    if(evaluated.trace.candidates.length&&evaluated.status!=='INSUFFICIENT_EVIDENCE'){
     const extraNotes=(executed?.extra||[]).filter(x=>x?.status===200&&x?.body).map(x=>({
@@ -231,9 +233,9 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
   const packet={source:targetUrl||endpoint,evidence}
   const minimum=tokens(packet)
   const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
-  const fits=minimum<=budget
-  const status=fits?'REVIEW':'BUDGET_TOO_SMALL'
-  const reason=fits
+  const fits=evidence.length>0&&minimum<=budget
+  const status=!evidence.length?'INSUFFICIENT_EVIDENCE':fits?'REVIEW':'BUDGET_TOO_SMALL'
+  const reason=!evidence.length?'No public evidence was returned by the search providers.':fits
    ?'Retrieved multi-service evidence via Produck MCP ('+(usedApis.join(' + ')||'search + execute')+'). Review source provenance before acting.'
    :'Increase the evidence budget to '+minimum+' tokens.'
 
