@@ -1,4 +1,4 @@
-import {parse,rank,expand} from './indexer.js'
+import {parse,rank,expand,buildLineage} from './indexer.js'
 import {interpretQuery,extractOfferCandidates,evaluateConditionalOffers,comparePrice,formatMoney,matchTermInText} from './constraints.js'
 import {analyzeContradictions,buildTrustReport} from './contradictions.js'
 import {getEncoding} from 'js-tiktoken'
@@ -235,6 +235,8 @@ export function evaluate(input,doc={}){
      fetched:doc.fetched,
      constraints,
      matrix,
+     lineage:buildLineage(evidence),
+     sourceSpans:nodes.slice(0,120).map(n=>({id:n.id,kind:n.kind,text:n.text,anchor:n.anchor||null,refs:n.refs,inEvidence:evidence.some(e=>e.id===n.id),excluded:excludedNodeIds.includes(n.id),isPrimary:evidence[0]?.id===n.id})),
      trustReport,
      contradictions:analyzeContradictions(evidence.map(n=>({source,text:n.text}))),
      simulator:buildSimulatorComparison({topText:evidence[0]?.text||'',status,reason,price:null,limit:effectiveLimit,billing:effectiveBilling,constraints,evidence})

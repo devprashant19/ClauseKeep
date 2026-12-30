@@ -27,8 +27,8 @@ export const schema=z.object({
  limit:z.number().min(0).max(100000).default(10),
  excludedNodeIds:z.array(z.string().max(32)).max(50).default([]),
  byoe:z.object({
-  format:z.enum(['html','markdown','csv']).default('html'),
-  content:z.string().max(100000).optional(),
+  format:z.enum(['html','markdown','csv','pdf']).default('html'),
+  content:z.string().max(400000).optional(),
   url:z.string().url().max(500).optional()
  }).optional()
 })
@@ -70,7 +70,7 @@ app.use(express.static('public',{dotfiles:'ignore',maxAge:0}))
 
 let windowStart=0,globalCount=0
 const ipCounts=new Map()
-const byoeJson=express.json({limit:'128kb'})
+const byoeJson=express.json({limit:'512kb'})
 const smallJson=express.json({limit:'8kb'})
 
 app.use((req,res,next)=>{

@@ -1,6 +1,7 @@
 import {evaluate} from './engine.js'
 import {lookup} from 'node:dns/promises'
 import {isIP} from 'node:net'
+import {inflateSync} from 'node:zlib'
 
 export const sites={
  GitHub:'https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api',
@@ -51,7 +52,76 @@ export async function assertSafePublicUrl(rawUrl){
  return parsed.toString()
 }
 
+function decodePdfLiteral(s){
+ return s
+  .replace(/\\(\r?\n)/g,'')
+  .replace(/\\([\\()nrtbf])/g,(_,c)=>({n:'\n',r:'\r',t:'\t',b:'\b',f:'\f','\\':'\\','(':'(',')':')'}[c]||c))
+  .replace(/\\([0-7]{1,3})/g,(_,oct)=>String.fromCharCode(parseInt(oct,8)))
+}
+
+function decodePdfHex(hex){
+ const clean=hex.replace(/[^0-9a-f]/gi,'')
+ let out=''
+ const step=clean.length%4===0&&clean.startsWith('00')?4:2
+ for(let i=0;i+step<=clean.length;i+=step){
+  const code=parseInt(clean.slice(i,i+step),16)
+  if(code>=32&&code<=126||code>=160&&code<=65533)out+=String.fromCharCode(code)
+ }
+ return out
+}
+
+export function extractPdfText(bufOrBase64){
+ const buf=Buffer.isBuffer(bufOrBase64)?bufOrBase64:Buffer.from(String(bufOrBase64||'').replace(/^data:application\/pdf;base64,/i,''),'base64')
+ if(!buf.length||buf.length>2000000)throw Error('PDF payload must be between 1 byte and 2 MB.')
+ if(!buf.subarray(0,5).toString('latin1').startsWith('%PDF-'))throw Error('Invalid PDF header.')
+ const raw=buf.toString('latin1')
+ const texts=[]
+ let streams=0,totalBytes=0
+ const streamRe=/stream\r?\n([\s\S]*?)\r?\nendstream/g
+ for(const m of raw.matchAll(streamRe)){
+  if(++streams>240||totalBytes>2000000)break
+  const start=m.index
+  const dictSlice=raw.slice(Math.max(0,start-320),start)
+  let bodyBuf=Buffer.from(m[1],'latin1')
+  if(/FlateDecode/i.test(dictSlice)){
+   try{bodyBuf=inflateSync(bodyBuf,{maxOutputLength:512000})}catch{continue}
+  }
+  totalBytes+=bodyBuf.length
+  const content=bodyBuf.toString('latin1')
+  if(!/\bBT\b/.test(content)&&!/Tj|TJ/.test(content))continue
+  for(const tm of content.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)){
+   const blk=tm[1]
+   const parts=[]
+   for(const op of blk.matchAll(/(\((?:\\.|[^\\()])*\)|<[0-9a-fA-F\s]+>)\s*Tj|\[((?:[^\[\]]|\((?:\\.|[^\\()])*\))*)\]\s*TJ|\bT\*|\b(?:Td|TD)\b/g)){
+    if(op[1]){
+     parts.push(op[1].startsWith('<')?decodePdfHex(op[1]):decodePdfLiteral(op[1].slice(1,-1)))
+    }else if(op[2]){
+     const inner=[]
+     for(const item of op[2].matchAll(/\((?:\\.|[^\\()])*\)|<[0-9a-fA-F\s]+>|-?\d+(?:\.\d+)?/g)){
+      const tok=item[0]
+      if(tok.startsWith('('))inner.push(decodePdfLiteral(tok.slice(1,-1)))
+      else if(tok.startsWith('<'))inner.push(decodePdfHex(tok))
+      else if(Number(tok)<-120)inner.push(' ')
+     }
+     parts.push(inner.join(''))
+    }else{
+     parts.push('\n')
+    }
+   }
+   const line=parts.join('').replace(/[ \t]+/g,' ').trim()
+   if(line)texts.push(line)
+  }
+ }
+ const joined=texts.join('\n').replace(/\n{3,}/g,'\n\n').trim()
+ if(joined.length<12)throw Error('PDF has no embedded text layer (looks scanned or image-only). Paste Markdown/HTML or upload a text-based PDF.')
+ return joined
+}
+
 export function markdownOrCsvToHtml(text,kind='markdown'){
+ if(kind==='pdf'){
+  const pdfText=extractPdfText(text)
+  return markdownOrCsvToHtml(pdfText,'markdown')
+ }
  const raw=String(text||'').slice(0,250000)
  const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
  if(kind==='csv'){
@@ -64,15 +134,38 @@ export function markdownOrCsvToHtml(text,kind='markdown'){
  }
  const lines=raw.split(/\r?\n/)
  const out=[]
- for(const line of lines){
-  const t=line.trim()
+ for(let i=0;i<lines.length;i++){
+  const t=lines[i].trim()
   if(!t)continue
+  // Markdown pipe table support
+  if(t.startsWith('|')&&i+1<lines.length&&/^\|?[\s:|\-]+\|?$/.test(lines[i+1].trim())){
+   const parseCells=r=>r.replace(/^\|/,'').replace(/\|$/,'').split('|').map(c=>c.trim())
+   const hdrCells=parseCells(t).map(c=>`<th>${esc(c)}</th>`).join('')
+   const bodyRows=[]
+   i+=2
+   while(i<lines.length&&lines[i].trim().startsWith('|')){
+    const cells=parseCells(lines[i].trim()).map(c=>`<td>${esc(c).replace(/\[\^([^\]]+)\]/g,(_,id)=>`<a href="#${id}">[${id}]</a>`)}</td>`).join('')
+    bodyRows.push(`<tr>${cells}</tr>`)
+    i++
+   }
+   i--
+   out.push(`<table><tr>${hdrCells}</tr>${bodyRows.join('')}</table>`)
+   continue
+  }
   const hm=t.match(/^(#{1,6})\s+(.*)$/)
   if(hm){out.push(`<h${hm[1].length}>${esc(hm[2])}</h${hm[1].length}>`);continue}
   const fn=t.match(/^\[\^([^\]]+)\]:\s*(.*)$/)
-  if(fn){out.push(`<aside id="${esc(fn[1])}">${esc(fn[2])}</aside>`);continue}
+  if(fn){
+   const paras=[`<p>${esc(fn[2])}</p>`]
+   while(i+1<lines.length&&/^\s{2,}\S/.test(lines[i+1])){
+    i++
+    paras.push(`<p>${esc(lines[i].trim())}</p>`)
+   }
+   out.push(`<aside id="${esc(fn[1])}">${paras.join('')}</aside>`)
+   continue
+  }
   const li=t.match(/^[-*]\s+(.*)$/)
-  if(li){out.push(`<p>${esc(li[1])}</p>`);continue}
+  if(li){out.push(`<p>${esc(li[1]).replace(/\[\^([^\]]+)\]/g,(_,id)=>`<a href="#${id}">[${id}]</a>`)}</p>`);continue}
   const withRefs=esc(t).replace(/\[\^([^\]]+)\]/g,(_,id)=>`<a href="#${id}">[${id}]</a>`)
   out.push(`<p>${withRefs}</p>`)
  }
@@ -148,7 +241,7 @@ export async function search(input,emit=()=>{}){
    step('Select sources','BYOE URL · '+safeUrl)
    doc=await read(safeUrl)
    step('Retrieve HTML','Retrieved custom public document')
-  }else if(input.byoe.format==='markdown'||input.byoe.format==='csv'){
+  }else if(input.byoe.format==='markdown'||input.byoe.format==='csv'||input.byoe.format==='pdf'){
    step('Select sources','BYOE · '+input.byoe.format.toUpperCase())
    doc={html:markdownOrCsvToHtml(input.byoe.content,input.byoe.format),url:'byoe:'+input.byoe.format,fetched:new Date().toISOString()}
    step('Retrieve HTML','Normalized '+input.byoe.format+' into semantic HTML')

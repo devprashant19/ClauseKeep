@@ -38,10 +38,16 @@ export function parse(html){
   const tag=e.tagName||'',kids=children(e),anchor=attr(e,'id')
   const anchors=anchor?[...new Set([...inheritedAnchors,anchor])]:inheritedAnchors
   const noteCtx=inNote||tag==='aside'||attr(e,'role')==='note'
-  if(tag==='table')table={cols:[],n:0,row:null,i:0,cells:[],rowKeyTd:false}
+  if(tag==='table')table={cols:[],headerCols:[],n:0,row:null,i:0,cells:[],rowKeyTd:false,spans:[]}
   if(tag==='dl')dl={term:null}
   if(tag==='tr'&&table){
-   table.row=null;table.i=0;table.n=(table.n||0)+1;table.cells=[];table.rowKeyTd=false
+   table.row=null;table.i=0;table.n=(table.n||0)+1;table.cells=[];table.rowKeyTd=false;table.isHeaderRow=true
+   for(let k=0;k<table.spans.length;k++){
+    if(table.spans[k]){
+     table.spans[k].rem--
+     if(table.spans[k].rem<=0)table.spans[k]=null
+    }
+   }
   }
   const isContainer=['aside','li','blockquote','details','div','section','article'].includes(tag)&&
    (!/^(h[1-6]|p|li|th|td|aside|dd|dt|blockquote)$/.test(tag)||kids.some(c=>/^(p|ul|ol|blockquote|h[1-6]|table|dl|aside|div)$/.test(c.tagName)))
@@ -54,7 +60,7 @@ export function parse(html){
     walk(child,depth+1,table,dl,carry,noteCtx)
     if(!keepForAll&&nodes.length>before)carry=[]
    }
-   if(tag==='tr'&&table&&table.rowKeyTd&&table.row&&table.cells.length>1&&table.cells.length<=6){
+   if(tag==='tr'&&table&&table.rowKeyTd&&table.row&&table.cells.length>1&&table.cells.length<=12){
     const rowNode=nodes.find(n=>n.id===table.row)
     if(rowNode){
      const peers=table.cells.filter(id=>id!==table.row)
@@ -64,9 +70,20 @@ export function parse(html){
    return
   }
 
+  if(table&&['th','td'].includes(tag)){
+   while(table.spans[table.i]){
+    const occ=table.spans[table.i]
+    if(occ.isRow&&!table.row)table.row=occ.id
+    table.i++
+   }
+  }
   const col=table&&['th','td'].includes(tag)?table.i:0
   const span=table&&['th','td'].includes(tag)?Math.min(16,Math.max(1,parseInt(attr(e,'colspan')||'1',10)||1)):1
-  if(table&&['th','td'].includes(tag))table.i+=span
+  const rspan=table&&['th','td'].includes(tag)?Math.min(32,Math.max(1,parseInt(attr(e,'rowspan')||'1',10)||1)):1
+  if(table&&['th','td'].includes(tag)){
+   if(tag==='td')table.isHeaderRow=false
+   table.i+=span
+  }
 
   const links=[]
   const describedBy=attr(e,'aria-describedby')
@@ -101,18 +118,28 @@ export function parse(html){
   if(table&&['th','td'].includes(tag)){
    if(tag==='th'){
     const scope=attr(e,'scope')
-    if(table.n===1||scope==='col'){
-     for(let k=0;k<span;k++)table.cols[col+k]=id
+    const allThHeaderRow=scope==='col'||table.n===1||(scope!=='row'&&col>0&&!table.row)
+    if(allThHeaderRow){
+     for(let k=0;k<span;k++){
+      const prev=table.cols[col+k]||[]
+      const next=table.n===1?[id]:[...prev,id]
+      table.cols[col+k]=next
+     }
     }else{
      table.row=id
+     if(rspan>1){
+      for(let k=0;k<span;k++)table.spans[col+k]={rem:rspan,id,isRow:true}
+     }
     }
    }else{
     if(col===0&&!table.row){
      table.row=id
      table.rowKeyTd=true
-     links.push(table.cols[col])
+     for(const ch of (table.cols[col]||[]))links.push(ch)
+     if(rspan>1)table.spans[col]={rem:rspan,id,isRow:true}
     }else{
-     links.push(table.row,table.cols[col])
+     links.push(table.row)
+     for(const ch of (table.cols[col]||[]))links.push(ch)
     }
     table.cells.push(id)
    }
@@ -157,6 +184,21 @@ export function expand(nodes,start,excludedIds=[]){
  }
  visit(start)
  return {bundle,missing}
+}
+
+export function buildLineage(evidence){
+ const byId=new Map(evidence.map(n=>[n.id,n]))
+ const edges=[]
+ for(const n of evidence){
+  for(const refId of n.refs||[]){
+   const target=byId.get(refId)
+   if(target){
+    const relation=target.kind==='note'?'qualifies':target.kind==='header'?'column_header':target.kind==='cell'?'row_context':'parent_section'
+    edges.push({from:n.id,to:target.id,relation,fromKind:n.kind,toKind:target.kind})
+   }
+  }
+ }
+ return {edges,spans:evidence.map(n=>({id:n.id,kind:n.kind,anchor:n.anchor||null,text:n.text,refs:n.refs||[]}))}
 }
 
 export function rank(nodes,query,{profile='general'}={}){
