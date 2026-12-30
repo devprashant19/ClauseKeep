@@ -9,7 +9,7 @@ import {runProduckWorkflow,ProduckError} from './produck.js'
 process.env.NODE_ENV='test'
 const {app}=await import('./server.js')
 
-test('Produck workflow requires key and recovers from transient failures across search + execute',async t=>{
+test('Produck workflow requires key, retries transient errors, and runs search + execute across APIs',async t=>{
  let searchCalls=0,execCalls=0,connectAttempts=0
  const mockApp=express()
  mockApp.use(express.json())
@@ -27,19 +27,34 @@ test('Produck workflow requires key and recovers from transient failures across 
    inputSchema:{code:z.string()}
   },async()=>{
    searchCalls++
-   return {content:[{type:'text',text:JSON.stringify([{api:'github',route:'GET /rate_limit'},{api:'weather',route:'GET /forecast'}])}]}
+   return {content:[{type:'text',text:JSON.stringify({
+    result:{
+     providers:[{id:'github',name:'GitHub REST'},{id:'tavily',name:'Tavily'},{id:'exa',name:'Exa'}],
+     readyRoutes:['tavily:post:/search','exa:post:/search','firecrawl:post:/scrape']
+    },
+    error:null
+   })}]}
   })
   mcp.registerTool('execute',{
    description:'Execute APIs',
    inputSchema:{code:z.string()}
   },async()=>{
    execCalls++
-   return {content:[{type:'text',text:JSON.stringify({github:{core:{remaining:4999}},weather:{tempC:24}})}]}
+   return {content:[{type:'text',text:JSON.stringify({
+    result:{
+     tavily:{status:200,body:{results:[{title:'GitHub Docs',url:'https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api',content:'GITHUB_TOKEN is 1,000 requests per hour.'}]}},
+     exa:{status:200,body:{results:[{title:'GitHub Docs',url:'https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api'}]}},
+     extra:[{route_id:'frankfurter:get:/rate/{base}/{quote}',status:200,body:{base:'USD',quote:'INR',rate:93.5}}],
+     targetUrl:'https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api',
+     scraped:{status:200,body:{data:{html:'<main><h1>Rate limits</h1><p>The rate limit for GITHUB_TOKEN is 1,000 requests per hour per repository. For requests to resources that belong to a GitHub Enterprise Cloud account, the limit is 15,000 requests per hour per repository.</p></main>'}}}
+    },
+    error:null
+   })}]}
   })
-  const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
-  res.on('close',()=>{transport.close();mcp.close()})
-  await mcp.connect(transport)
-  await transport.handleRequest(req,res,req.body)
+  const st=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
+  res.on('close',()=>{st.close();mcp.close()})
+  await mcp.connect(st)
+  await st.handleRequest(req,res,req.body)
  })
 
  const mockServer=mockApp.listen(0,'127.0.0.1')
@@ -48,25 +63,24 @@ test('Produck workflow requires key and recovers from transient failures across 
  const endpoint='http://127.0.0.1:'+mockServer.address().port+'/mcp'
 
  await assert.rejects(
-  ()=>runProduckWorkflow({query:'GitHub and weather',token:'',endpoint}),
+  ()=>runProduckWorkflow({query:'GITHUB_TOKEN rate limit',token:'',endpoint}),
   err=>err instanceof ProduckError&&err.code==='AUTH_REQUIRED'&&err.status===401
  )
 
  await assert.rejects(
-  ()=>runProduckWorkflow({query:'GitHub and weather',token:'wrong-key',endpoint}),
+  ()=>runProduckWorkflow({query:'GITHUB_TOKEN rate limit',token:'wrong-key',endpoint}),
   err=>err instanceof ProduckError&&err.code==='AUTH_REQUIRED'&&err.status===401
  )
 
  const events=[]
- const res=await runProduckWorkflow({query:'GitHub and weather',token:'valid-produck-key',budget:512,endpoint},e=>events.push(e))
- assert.equal(res.status,'REVIEW')
- assert.ok(res.packet.evidence.some(n=>n.text.includes('4999')))
- assert.ok(res.packet.evidence.some(n=>n.text.includes('Discovered via Produck search()')))
+ const res=await runProduckWorkflow({query:'GITHUB_TOKEN rate limit',token:'valid-produck-key',ownership:'enterprise',budget:512,endpoint},e=>events.push(e))
+ assert.equal(res.status,'SUPPORTED')
+ assert.equal(res.rate,15000)
  assert.equal(searchCalls,1)
  assert.equal(execCalls,1)
  assert.equal(events.length,7)
 
- const tight=await runProduckWorkflow({query:'GitHub and weather',token:'valid-produck-key',budget:32,endpoint})
+ const tight=await runProduckWorkflow({query:'GITHUB_TOKEN rate limit',token:'valid-produck-key',budget:32,endpoint})
  assert.equal(tight.status,'BUDGET_TOO_SMALL')
  assert.equal(tight.packet,null)
 })

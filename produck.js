@@ -1,10 +1,10 @@
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {createHash} from 'node:crypto'
-import {tokens} from './engine.js'
+import {evaluate,tokens} from './engine.js'
 
 export const DEFAULT_PRODUCK_URL='https://agentic.tryproduck.com/mcp'
-const REQUEST_TIMEOUT_MS=12000
+const REQUEST_TIMEOUT_MS=20000
 
 export class ProduckError extends Error{
  constructor(message,code='PRODUCK_UNAVAILABLE',status=503){
@@ -35,44 +35,97 @@ export async function withRetry(fn,{retries=2,baseDelayMs=250}={}){
  throw lastErr
 }
 
-function parseToolText(res){
- const text=(res?.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n')
- try{return JSON.parse(text)}catch{return text}
+function parseToolPayload(res){
+ const raw=(res?.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n')
+ try{
+  const parsed=JSON.parse(raw)
+  if(parsed&&typeof parsed==='object'&&'result' in parsed){
+   if(parsed.error)throw new ProduckError(String(parsed.error),'PRODUCK_TOOL_ERROR',502)
+   return parsed.result
+  }
+  return parsed
+ }catch(err){
+  if(err instanceof ProduckError)throw err
+  return raw
+ }
 }
 
 function buildSearchCode(query){
- const safe=JSON.stringify(query)
- return `// Discover matching API routes and schemas for query\nconst q = ${safe};\nreturn typeof search === 'function' ? await search(q) : q;`
+ const q=JSON.stringify(query)
+ return `async () => {
+  const discovery = await produck.search(${q}, { limit: 5 });
+  const providers = (discovery.providers || []).map(p => ({ id: p.id, name: p.name, category: p.category, auth_mode: p.auth_mode }));
+  const [tav, exa, fc] = await Promise.all([
+    produck.search("web search", { provider: "tavily", limit: 3 }),
+    produck.search("search", { provider: "exa", limit: 3 }),
+    produck.search("scrape", { provider: "firecrawl", limit: 3 })
+  ]);
+  const ready = [tav, exa, fc].flatMap(r => r.candidates || []).filter(c => ["public", "instant", "ready"].includes(c.auth_status)).map(c => c.routeId);
+  return { providers, readyRoutes: ready };
+}`
 }
 
-function buildExecuteCode(query,discovered){
- const safeQuery=JSON.stringify(query)
- const summary=JSON.stringify(typeof discovered==='string'?discovered.slice(0,400):discovered).slice(0,600)
- return `// Execute multi-service workflow across discovered APIs\nconst query = ${safeQuery};\nconst routes = ${summary};\nreturn { query, routes };`
+function buildExecuteCode(query){
+ const q=JSON.stringify(query)
+ const wantsFx=/\b(usd|inr|eur|gbp|currency|exchange|rate|price|cost|\$)\b/i.test(query)
+ const pkgMatch=query.match(/\b(express|vite|zod|parse5|js-tiktoken|react|next)\b/i)
+ const pkg=pkgMatch?pkgMatch[1].toLowerCase():null
+ return `async () => {
+  const calls = [
+    produck.call({ route_id: "tavily:post:/search", body: { query: ${q}, max_results: 3 } }),
+    produck.call({ route_id: "exa:post:/search", body: { query: ${q}, numResults: 3 } })
+  ];
+  ${wantsFx?'calls.push(produck.call({ route_id: "frankfurter:get:/rate/{base}/{quote}", path_params: { base: "USD", quote: "INR" } }));':''}
+  ${pkg?`calls.push(produck.call({ route_id: "osv:post:/v1/query", body: { package: { name: ${JSON.stringify(pkg)}, ecosystem: "npm" } } }));`:''}
+  const settled = await Promise.allSettled(calls);
+  const pick = idx => settled[idx]?.status === "fulfilled" ? settled[idx].value : { error: String(settled[idx]?.reason || "failed") };
+  const tavily = pick(0);
+  const exa = pick(1);
+  const extra = settled.slice(2).map(s => s.status === "fulfilled" ? s.value : { error: String(s.reason || "failed") });
+  const urls = [
+    ...(exa.body?.results || []).map(r => r.url),
+    ...(tavily.body?.results || []).map(r => r.url)
+  ].filter(u => typeof u === "string" && u.startsWith("https://") && !/github\\.net\\.cn/i.test(u));
+  const targetUrl = urls[0] || null;
+  let scraped = null;
+  if (targetUrl) {
+    try {
+      scraped = await produck.call({ route_id: "firecrawl:post:/scrape", body: { url: targetUrl, formats: ["html"] } });
+    } catch (e) {
+      scraped = { error: String(e) };
+    }
+  }
+  return { tavily, exa, extra, targetUrl, scraped };
+}`
 }
 
-function toEvidenceNodes(searchPayload,execPayload,source){
+function toFallbackNodes(discovered,executed,source){
  const nodes=[]
- const pushText=(kind,text)=>{
+ const add=(kind,text)=>{
   const clean=String(text??'').replace(/\s+/g,' ').trim()
   if(!clean)return
-  nodes.push({id:'p'+(nodes.length+1),kind,text:clean.slice(0,2000),refs:nodes.length?[nodes[0].id]:[]})
+  nodes.push({id:'p'+(nodes.length+1),kind,text:clean.slice(0,600),refs:nodes.length?[nodes[0].id]:[]})
  }
- if(Array.isArray(execPayload)){
-  for(const item of execPayload.slice(0,6))pushText('passage',typeof item==='string'?item:JSON.stringify(item))
- }else if(execPayload&&typeof execPayload==='object'){
-  pushText('passage',JSON.stringify(execPayload))
- }else if(execPayload){
-  pushText('passage',execPayload)
+ const tavResults=executed?.tavily?.body?.results||[]
+ for(const r of tavResults.slice(0,2)){
+  add('passage',`${r.title||'Tavily result'} (${r.url||''}): ${r.content||''}`)
  }
- if(searchPayload){
-  pushText('note','Discovered via Produck search(): '+(typeof searchPayload==='string'?searchPayload:JSON.stringify(searchPayload)))
+ const exaResults=executed?.exa?.body?.results||[]
+ if(exaResults.length){
+  add('note','Exa discovered sources: '+exaResults.slice(0,3).map(r=>`${r.title||r.url} (${r.url})`).join(' | '))
  }
- if(!nodes.length)pushText('passage','Empty response from '+source)
+ for(const ex of executed?.extra||[]){
+  if(ex?.body&&typeof ex.body==='object')add('note',`${ex.route_id||'extra'}: ${JSON.stringify(ex.body)}`)
+ }
+ if(!nodes.length&&executed)add('passage',typeof executed==='string'?executed:JSON.stringify(executed))
+ if(discovered?.providers?.length){
+  add('note','Produck search() providers: '+discovered.providers.map(p=>p.id).join(', '))
+ }
+ if(!nodes.length)add('passage','No structured results returned from '+source)
  return nodes
 }
 
-export async function runProduckWorkflow({query,token,budget=512,endpoint=process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL},emit=()=>{}){
+export async function runProduckWorkflow({query,token,budget=512,ownership='unknown',endpoint=process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL},emit=()=>{}){
  const start=performance.now()
  const step=(label,detail)=>emit({label,detail,ms:Math.round(performance.now()-start)})
  if(!token||!String(token).trim()){
@@ -84,7 +137,7 @@ export async function runProduckWorkflow({query,token,budget=512,endpoint=proces
 
  let client=null
  try{
-  const connected=await withRetry(async()=>{
+  client=await withRetry(async()=>{
    const c=new Client({name:'clausekeep-produck-client',version:'1.0.0'})
    const t=new StreamableHTTPClientTransport(new URL(endpoint),{
     requestInit:{
@@ -103,7 +156,6 @@ export async function runProduckWorkflow({query,token,budget=512,endpoint=proces
     throw err
    }
   })
-  client=connected
 
   const listed=await client.listTools()
   const toolNames=(listed?.tools||[]).map(t=>t.name)
@@ -116,26 +168,55 @@ export async function runProduckWorkflow({query,token,budget=512,endpoint=proces
 
   const searchRes=await withRetry(()=>client.callTool({name:searchTool,arguments:{code:buildSearchCode(query)}}))
   if(searchRes?.isError){
-   throw new ProduckError('Produck search() failed: '+String(parseToolText(searchRes)).slice(0,180),'PRODUCK_SEARCH_FAILED',502)
+   throw new ProduckError('Produck search() failed: '+String(parseToolPayload(searchRes)).slice(0,180),'PRODUCK_SEARCH_FAILED',502)
   }
-  const discovered=parseToolText(searchRes)
-  step('Produck search()','Discovered routes & schemas')
+  const discovered=parseToolPayload(searchRes)
+  const routeCount=discovered?.readyRoutes?.length||discovered?.providers?.length||0
+  step('Produck search()',routeCount+' providers/routes discovered')
 
-  const execRes=await withRetry(()=>client.callTool({name:executeTool,arguments:{code:buildExecuteCode(query,discovered)}}))
+  const execRes=await withRetry(()=>client.callTool({name:executeTool,arguments:{code:buildExecuteCode(query)}}))
   if(execRes?.isError){
-   throw new ProduckError('Produck execute() failed: '+String(parseToolText(execRes)).slice(0,180),'PRODUCK_EXECUTE_FAILED',502)
+   throw new ProduckError('Produck execute() failed: '+String(parseToolPayload(execRes)).slice(0,180),'PRODUCK_EXECUTE_FAILED',502)
   }
-  const executed=parseToolText(execRes)
-  step('Produck execute()','Executed multi-service call')
+  const executed=parseToolPayload(execRes)
+  const usedApis=[
+   executed?.tavily?.status===200?'Tavily':null,
+   executed?.exa?.status===200?'Exa':null,
+   executed?.scraped?.status===200?'Firecrawl':null,
+   ...(executed?.extra||[]).filter(x=>x?.status===200).map(x=>String(x.route_id||'API').split(':')[0])
+  ].filter(Boolean)
+  step('Produck execute()',usedApis.length?usedApis.join(' + ')+' succeeded':'Multi-service call completed')
 
-  const evidence=toEvidenceNodes(discovered,executed,endpoint)
-  const packet={source:endpoint,evidence}
+  const scrapedHtml=executed?.scraped?.body?.data?.html
+  const targetUrl=executed?.targetUrl
+  if(typeof scrapedHtml==='string'&&scrapedHtml.length>100&&targetUrl){
+   const evaluated=evaluate({query,budget,ownership},{html:scrapedHtml,url:targetUrl,fetched:new Date().toISOString()})
+   if(evaluated.trace.candidates.length&&evaluated.status!=='INSUFFICIENT_EVIDENCE'){
+    const extraNotes=(executed?.extra||[]).filter(x=>x?.status===200&&x?.body).map(x=>({
+     site:String(x.route_id||'produck').split(':')[0],
+     url:targetUrl,
+     ok:true,
+     summary:JSON.stringify(x.body).slice(0,140)
+    }))
+    evaluated.trace.sources=[
+     {site:'Produck ('+(usedApis.join(' + ')||'MCP')+')',url:targetUrl,ok:true},
+     ...extraNotes
+    ]
+    evaluated.trace.produck={providers:discovered?.providers||[],usedApis,targetUrl}
+    step('Parse & pack HTML',evaluated.minimum+' tokens required • '+budget+' allowed')
+    step('Evaluate',evaluated.status)
+    return evaluated
+   }
+  }
+
+  const evidence=toFallbackNodes(discovered,executed,targetUrl||endpoint)
+  const packet={source:targetUrl||endpoint,evidence}
   const minimum=tokens(packet)
   const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
   const fits=minimum<=budget
   const status=fits?'REVIEW':'BUDGET_TOO_SMALL'
   const reason=fits
-   ?'Retrieved multi-service evidence via Produck MCP search() + execute(). Verify API payloads before acting.'
+   ?'Retrieved multi-service evidence via Produck MCP ('+(usedApis.join(' + ')||'search + execute')+'). Review source provenance before acting.'
    :'Increase the evidence budget to '+minimum+' tokens.'
 
   step('Pack evidence',minimum+' tokens required • '+budget+' allowed')
@@ -148,7 +229,7 @@ export async function runProduckWorkflow({query,token,budget=512,endpoint=proces
    rate:null,
    minimum,
    budget,
-   source:endpoint,
+   source:targetUrl||endpoint,
    fingerprint,
    packet:fits?packet:null,
    trace:{
@@ -160,8 +241,8 @@ export async function runProduckWorkflow({query,token,budget=512,endpoint=proces
     passages:evidence.length,
     fullTokens:tokens(evidence.map(n=>n.text).join('\n')),
     fetched:new Date().toISOString(),
-    sources:[{site:'Produck MCP',url:endpoint,ok:true}],
-    produck:{tools:toolNames,discovered,executed}
+    sources:[{site:'Produck MCP ('+(usedApis.join(' + ')||'router')+')',url:targetUrl||endpoint,ok:true}],
+    produck:{providers:discovered?.providers||[],usedApis,targetUrl}
    }
   }
  }finally{

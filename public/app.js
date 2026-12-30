@@ -75,7 +75,7 @@ $('search').onsubmit=e=>{e.preventDefault();run()}
 async function run(){
  if(!$('search').reportValidity())return
  const a=input()
- $('ownerLabel').hidden=mode!=='live'||!/github_token/i.test(a.query)||!!(a.site&&a.site!=='GitHub')
+ $('ownerLabel').hidden=(mode!=='live'&&mode!=='produck')||!/github_token/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='GitHub')
  $('amount').textContent=a.budget
  controller?.abort()
  const c=controller=new AbortController()

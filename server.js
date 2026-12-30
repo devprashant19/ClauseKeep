@@ -6,6 +6,10 @@ import {search,sourcesList} from './live.js'
 import {benchmark} from './bench.js'
 import {runProduckWorkflow,ProduckError,DEFAULT_PRODUCK_URL} from './produck.js'
 
+if(process.env.NODE_ENV!=='test'){
+ try{process.loadEnvFile('.env')}catch{}
+}
+
 export const schema=z.object({
  query:z.string().trim().min(2).max(240),
  mode:z.enum(['fixture','live','produck']).default('fixture'),
@@ -125,7 +129,7 @@ function resolveProduckToken(headers={}){
 
 async function executeSearch(parsed,headers,emit){
  if(parsed.mode==='produck'){
-  return runProduckWorkflow({query:parsed.query,token:resolveProduckToken(headers),budget:parsed.budget},emit)
+  return runProduckWorkflow({query:parsed.query,token:resolveProduckToken(headers),budget:parsed.budget,ownership:parsed.ownership},emit)
  }
  return search(parsed,emit)
 }
