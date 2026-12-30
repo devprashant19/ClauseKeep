@@ -18,7 +18,7 @@ const runtimeStats={
 export function getProduckTelemetry(){
  return {
   endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,
-  configured:Boolean(process.env.PRODUCK_API_KEY),
+  configured:Boolean((process.env.K_SERVICE||process.env.NODE_ENV==='production'?process.env.CLAUSEKEEP_DEMO_SECRET:process.env.PRODUCK_API_KEY)||process.env.CLAUSEKEEP_DEMO_SECRET),
   runtime:{...runtimeStats,apiUsage:{...runtimeStats.apiUsage},recentExecutions:[...runtimeStats.recentExecutions]},
   cliPluginStatus:'CLI workflow replay / produck check not executed inside Cloud Run runtime; metrics above reflect real hosted Produck MCP search() + execute() invocations only.'
  }
