@@ -46,3 +46,13 @@ test('Vite 7 Node.js compatibility resolves version pins',()=>{
  assert.equal(evaluate({query:'Vite 7 Node.js version',runtimeVersion:'22.11.0'},viteDoc).status,'UNSUPPORTED')
  assert.equal(evaluate({query:'Vite 7 Node.js version',runtimeVersion:'22.15.1'},viteDoc).status,'SUPPORTED')
 })
+
+test('changed source minimums override earlier Vite requirements',()=>{
+ const doc={url:'https://vite.dev/blog/announcing-vite7',html:'<p>Vite now requires Node.js 20.20+, 22.14+.</p>'}
+ const check=runtimeVersion=>evaluate({query:'Vite 7 Node.js',runtimeVersion},doc).status
+ assert.equal(check('22.13.0'),'UNSUPPORTED')
+ assert.equal(check('v22.14.1'),'SUPPORTED')
+ assert.equal(check('20.19'),'UNSUPPORTED')
+ assert.equal(check('22.15invalid'),'NEEDS_CONTEXT')
+ assert.equal(check('23'),'NEEDS_CONTEXT')
+})

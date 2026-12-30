@@ -64,12 +64,13 @@ function checkViteNode(version,text){
  const req=text.match(/requires Node\.js ([0-9.]+)\+,\s*([0-9.]+)\+/i)
  if(!req)return null
  if(!version)return {status:'NEEDS_CONTEXT',reason:'Which Node.js version is your environment running (Vite 7 requires '+req[1]+'+ or '+req[2]+'+)?'}
- const parts=version.replace(/^v/i,'').split('.').map(n=>parseInt(n,10))
- const [maj,min]=parts
- if(Number.isNaN(maj)||Number.isNaN(min)){
-  return {status:'NEEDS_CONTEXT',reason:'Provide a numeric Node.js version like 20.19.0 or 22.15.1.'}
- }
- const ok=(maj===20&&min>=19)||(maj===22&&min>=12)||maj>=23
+ const match=/^v?(\d+)\.(\d+)(?:\.(\d+))?$/i.exec(version)
+ if(!match)return {status:'NEEDS_CONTEXT',reason:'Provide a numeric Node.js version like 20.19.0 or 22.15.1.'}
+ const floors=req.slice(1).map(s=>s.split('.').map(Number))
+ if(floors.some(x=>x.length!==2||x.some(n=>!Number.isSafeInteger(n)))||floors[0][0]>=floors[1][0])return null
+ const [maj,min]=match.slice(1).map(Number)
+ const [[first,firstMinor],[last,lastMinor]]=floors
+ const ok=(maj===first&&min>=firstMinor)||(maj===last&&min>=lastMinor)||maj>last
  return ok
   ?{status:'SUPPORTED',reason:'Node.js '+version+' satisfies Vite 7 requirements ('+req[1]+'+ or '+req[2]+'+).'}
   :{status:'UNSUPPORTED',reason:'Node.js '+version+' does not meet Vite 7 requirements ('+req[1]+'+ or '+req[2]+'+).'}
