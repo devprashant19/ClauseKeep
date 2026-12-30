@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js engine.js indexer.js live.js bench.js public/app.js",
+    "check": "node --check server.js engine.js indexer.js live.js bench.js produck.js public/app.js",
     "test": "node --test"
   },
   "dependencies": {

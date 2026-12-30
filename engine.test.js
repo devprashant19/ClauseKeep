@@ -26,3 +26,9 @@ test('distinguishes compatible billing periods from conflicting same-period rate
  assert.equal(areClaimsContradictory('Starter annual billing costs $9','Starter monthly billing costs $15'),false)
  assert.equal(areClaimsContradictory('Starter monthly billing costs $15','Starter monthly billing costs $19'),true)
 })
+
+test('detects empty shells and login walls cleanly',()=>{
+ const shell=evaluate({query:'pricing'},{url:'https://example.org/app',html:'<main><p>Please enable JavaScript and sign in to continue.</p></main>'})
+ assert.equal(shell.status,'INSUFFICIENT_EVIDENCE')
+ assert.match(shell.reason,/login\/JavaScript/i)
+})

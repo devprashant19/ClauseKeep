@@ -7,5 +7,6 @@
 !indexer.js
 !live.js
 !bench.js
+!produck.js
 !public/
 !public/**

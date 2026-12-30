@@ -192,6 +192,9 @@ export function benchmark(budget=256){
  const avgPacketTokens=Math.round(rows.reduce((s,r)=>s+r.required,0)/rows.length)
  const avgFullTokens=Math.round(rows.reduce((s,r)=>s+r.full,0)/rows.length)
  const tokenSavingsPct=Math.round((1-avgPacketTokens/avgFullTokens)*100)
+ const times=[...rows.map(r=>r.ms)].sort((a,b)=>a-b)
+ const p50Ms=times[Math.floor(times.length*0.5)]||0
+ const p95Ms=times[Math.min(times.length-1,Math.floor(times.length*0.95))]||0
 
  return {
   budget,
@@ -205,7 +208,9 @@ export function benchmark(budget=256){
    refusalTotal:4,
    avgPacketTokens,
    avgFullTokens,
-   tokenSavingsPct
+   tokenSavingsPct,
+   p50Ms,
+   p95Ms
   },
   holdout:runHoldout(budget),
   baselineComparison:runBaselineComparison(budget)

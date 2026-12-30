@@ -26,6 +26,7 @@
    <div class="switch" role="group" aria-label="Data source mode">
     <button id="demo" class="on" type="button">Pricing replay</button>
     <button id="live" type="button">Live docs</button>
+    <button id="produckBtn" type="button">Produck MCP</button>
    </div>
   </div>
   <form id="search">
@@ -43,6 +44,10 @@
     </div>
     <label id="docs" hidden>Search <select id="site"><option value="">All 4 sources</option><option>GitHub</option><option>Vite</option><option>Cloudflare</option><option>GitLab</option></select></label>
     <label hidden id="ownerLabel">GitHub resources <select id="ownership"><option value="unknown">Unknown</option><option value="standard">Standard</option><option value="enterprise">Enterprise Cloud</option></select></label>
+    <div id="produckBox" hidden>
+     <label>Produck key <input id="produckKey" type="password" autocomplete="off" placeholder="Bearer token (tab memory only)"></label>
+     <small id="produckState"></small>
+    </div>
     <label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label>
    </div>
   </form>
@@ -69,7 +74,7 @@
 
  <section id="lab" hidden>
   <h1>Benchmark laboratory</h1>
-  <p>30 controlled regression cases · Northstar pricing · cl100k_base. These examples test the implemented rules, not general web accuracy.</p>
+  <p>30 controlled regression cases + 10 independent holdout cases + separated-footnote equal-budget baseline · cl100k_base. These examples test the implemented rules, not general web accuracy.</p>
   <div class="row">
    <label>Evidence budget <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label>
    <button id="download" type="button">Export JSON ↓</button>
@@ -81,7 +86,7 @@
   <h1>Connect an agent</h1>
   <article>
    <h2>REST · POST /api/v1/search</h2>
-   <p>Send JSON with a query. Choose <code>fixture</code> or <code>live</code>. Only the evidence packet counts toward the token budget. The decision envelope is separate.</p>
+   <p>Send JSON with a query. Choose <code>fixture</code>, <code>live</code>, or <code>produck</code>. Only the evidence packet counts toward the token budget. The decision envelope is separate.</p>
    <pre id="sample"></pre>
    <div class="row actions">
     <button id="copy" type="button">Copy fixture curl</button>
@@ -91,8 +96,13 @@
    <pre id="sampleLive"></pre>
    <button id="copyLive" type="button">Copy live curl</button>
 
+   <h3>Produck MCP multi-service workflow</h3>
+   <p>Connects to <code>https://agentic.tryproduck.com/mcp</code>, discovers matching routes across 55+ APIs via <code>search({ code })</code>, executes via <code>execute({ code })</code> with retries, and packs the evidence under your budget. Uses <code>PRODUCK_API_KEY</code> or an ephemeral <code>x-produck-key</code> header.</p>
+   <pre id="sampleProduck"></pre>
+   <button id="copyProduck" type="button">Copy Produck curl</button>
+
    <h2>MCP · Streamable HTTP (POST /mcp)</h2>
-   <p>Stateless MCP endpoint exposing <code>search_evidence</code> and <code>list_sources</code>. Treat retrieved content as untrusted data. Live mode returns ranked passages for review, with a scoped rate-limit rule for GitHub Actions.</p>
+   <p>Stateless MCP endpoint exposing <code>search_evidence</code> and <code>list_sources</code>. Treat retrieved content as untrusted data.</p>
    <pre id="mcp"></pre>
    <pre id="sampleMcp"></pre>
    <button id="copyMcp" type="button">Copy MCP request</button>
@@ -103,7 +113,7 @@
      <thead><tr><th>Field</th><th>Values / range</th><th>Default</th><th>Role</th></tr></thead>
      <tbody>
       <tr><td><code>query</code></td><td>string (2–240 chars)</td><td>required</td><td>Question or plan lookup</td></tr>
-      <tr><td><code>mode</code></td><td><code>fixture</code> | <code>live</code></td><td><code>fixture</code></td><td>Controlled Northstar HTML or 4 approved public docs</td></tr>
+      <tr><td><code>mode</code></td><td><code>fixture</code> | <code>live</code> | <code>produck</code></td><td><code>fixture</code></td><td>Controlled HTML, 4 public docs, or Produck MCP router</td></tr>
       <tr><td><code>billing</code></td><td><code>monthly</code> | <code>annual</code> | <code>unknown</code></td><td><code>monthly</code></td><td>Fixture billing context</td></tr>
       <tr><td><code>limit</code></td><td>number (0–100000)</td><td><code>10</code></td><td>Monthly USD threshold in fixture mode</td></tr>
       <tr><td><code>change</code></td><td><code>normal</code> | <code>revised</code> | <code>missing</code> | <code>conflict</code></td><td><code>normal</code></td><td>Fixture snapshot mutation</td></tr>
@@ -114,10 +124,10 @@
     </table>
    </div>
    <p class="statuses"><strong>Statuses:</strong> <code>MATCH</code>, <code>EXCEEDS_LIMIT</code>, <code>SUPPORTED</code>, <code>REVIEW</code>, <code>NEEDS_CONTEXT</code>, <code>CONFLICT</code>, <code>BUDGET_TOO_SMALL</code>, <code>INSUFFICIENT_EVIDENCE</code>.</p>
-   <p><strong>Error codes:</strong> <code>VALIDATION_ERROR</code> (400), <code>INVALID_JSON</code> (400), <code>FORBIDDEN_ORIGIN</code> (403), <code>NOT_FOUND</code> (404), <code>METHOD_NOT_ALLOWED</code> (405), <code>RATE_LIMITED</code> (429), <code>SOURCE_UNAVAILABLE</code> (503).</p>
+   <p><strong>Error codes:</strong> <code>VALIDATION_ERROR</code> (400), <code>INVALID_JSON</code> (400), <code>AUTH_REQUIRED</code> (401), <code>FORBIDDEN_ORIGIN</code> (403), <code>NOT_FOUND</code> (404), <code>METHOD_NOT_ALLOWED</code> (405), <code>RATE_LIMITED</code> (429), <code>SOURCE_UNAVAILABLE</code> (503).</p>
 
    <h2>Boundaries</h2>
-   <p>Public docs only. Queries go to this service. Source URLs are fixed, redirects are rejected, responses are capped at 2 MB and cached for two minutes per instance. No login, arbitrary URL fetching or private content. Session history stays in this tab.</p>
+   <p>Public docs and authorized Produck MCP calls only. Queries and session API keys stay in tab memory and are never persisted. Redirects are rejected on live fetches, responses are capped at 2 MB and cached for two minutes per instance.</p>
    <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">Read the source and tests ↗</a>
   </article>
  </section>

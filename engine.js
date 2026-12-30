@@ -41,11 +41,21 @@ export function areClaimsContradictory(a,b){
   ca.amount!==cb.amount
 }
 
+export function isInaccessiblePage(nodes,html){
+ if(!nodes.length)return true
+ if(nodes.length<=2){
+  const text=nodes.map(n=>n.text).join(' ')+' '+String(html||'')
+  if(/enable javascript|sign in to continue|log in to view|please verify you are human|access denied/i.test(text))return true
+ }
+ return false
+}
+
 export function evaluate({query,budget=512,limit=10,billing='monthly',change='normal',ownership='unknown'},doc={}){
  const html=doc.html??catalog(change),source=doc.url||'fixture:Northstar/'+change
  const nodes=parse(html),ranked=rank(nodes,query)
+ const wall=doc.html?isInaccessiblePage(nodes,html):false
  const plan=doc.html?null:plans.find(([name])=>query.toLowerCase().split(/\W+/).includes(name.toLowerCase()))
- let top=plan?nodes.find(n=>n.text.startsWith(plan[0]+' costs')):ranked[0]
+ let top=wall?null:(plan?nodes.find(n=>n.text.startsWith(plan[0]+' costs')):ranked[0])
  let {bundle,missing}=expand(nodes,top?.id)
  const conflicts=plan?nodes.filter(n=>n.text.startsWith(plan[0]+' monthly billing costs')):[]
  if(top&&!plan&&!missing.length&&tokens({source,evidence:bundle})>budget){
@@ -59,7 +69,7 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
  const evidence=[...bundle,...conflicts]
  const packet={source,evidence},minimum=tokens(packet)
  const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
- let rate=null,status='INSUFFICIENT_EVIDENCE',reason='No matching passage with the required support.',price=null
+ let rate=null,status='INSUFFICIENT_EVIDENCE',reason=wall?'Source page appears empty or gated behind login/JavaScript.':'No matching passage with the required support.',price=null
 
  if(top&&missing.length){
   reason='A required reference could not be resolved: '+missing.join(', ')

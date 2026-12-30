@@ -15,19 +15,35 @@ const FETCH_TIMEOUT_MS=8500
 const MAX_HTML_BYTES=2000000
 
 async function fetchDoc(url){
- const r=await fetch(url,{
-  redirect:'error',
-  headers:{'User-Agent':'ClauseKeep/1.0 (+https://github.com/devprashant19/ClauseKeep)','Accept':'text/html,application/xhtml+xml'},
-  signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
- })
- if(!r.ok||!r.body||!r.headers.get('content-type')?.includes('text/html'))throw Error('Unavailable')
- const chunks=[]
- let size=0
- for await(const b of r.body){
-  if((size+=b.length)>MAX_HTML_BYTES)throw Error('Too large')
-  chunks.push(b)
+ let lastErr
+ for(let attempt=0;attempt<=2;attempt++){
+  try{
+   const r=await fetch(url,{
+    redirect:'error',
+    headers:{'User-Agent':'ClauseKeep/1.0 (+https://github.com/devprashant19/ClauseKeep)','Accept':'text/html,application/xhtml+xml'},
+    signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
+   })
+   if(r.status===429||r.status>=500){
+    const err=Error('Upstream '+r.status)
+    err.retryable=true
+    throw err
+   }
+   if(!r.ok||!r.body||!r.headers.get('content-type')?.includes('text/html'))throw Error('Unavailable')
+   const chunks=[]
+   let size=0
+   for await(const b of r.body){
+    if((size+=b.length)>MAX_HTML_BYTES)throw Error('Too large')
+    chunks.push(b)
+   }
+   return {html:Buffer.concat(chunks).toString('utf8'),url,fetched:new Date().toISOString()}
+  }catch(err){
+   lastErr=err
+   const retryable=err?.retryable||err?.name==='TimeoutError'||/ECONNRESET|ETIMEDOUT|fetch failed/i.test(String(err?.message||''))
+   if(attempt===2||!retryable)throw err
+   await new Promise(res=>setTimeout(res,200*(attempt+1)))
+  }
  }
- return {html:Buffer.concat(chunks).toString('utf8'),url,fetched:new Date().toISOString()}
+ throw lastErr
 }
 
 function read(url){

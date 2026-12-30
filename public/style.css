@@ -38,7 +38,9 @@ form{overflow:hidden}
 .controls,#sim{flex-wrap:wrap;gap:14px;justify-content:space-between}
 .controls{border-top:1px solid var(--line);padding:12px 17px;background:#fbfcfb}
 label{gap:5px;font-size:13px;color:#50635b}
-select,input[type=number]{background:white;border:1px solid var(--line);border-radius:7px;padding:6px;color:#162d23;font-weight:550}
+select,input[type=number],input[type=password]{background:white;border:1px solid var(--line);border-radius:7px;padding:6px;color:#162d23;font-weight:550}
+#produckBox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#produckKey{width:220px}
 #limit{width:63px}
 input[type=range]{accent-color:var(--green);width:110px}
 output{color:var(--green);font-weight:bold}

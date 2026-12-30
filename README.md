@@ -6,26 +6,28 @@
 
 Standard search snippets and fixed-window RAG chunks often omit the footnote, heading, or table column that reverses a claim (for example, `"Starter costs $9/mo*"` when the footnote `*` specifies `"$9 requires annual billing; monthly billing costs $15"`), or accidentally leak adjacent plans into the prompt. ClauseKeep builds a deterministic dependency graph over HTML nodes (`indexer.js`) and packs the transitive closure of required context (`engine.js`) within the caller's token budget.
 
-## Controlled Fixture vs. Live Documentation
+## Controlled Fixture vs. Live Docs vs. Produck MCP
 
-ClauseKeep intentionally separates **controlled replay** from **live public documentation**:
+ClauseKeep separates **controlled replay**, **allowlisted live documentation**, and **Produck MCP multi-service workflows**:
 
 - **Controlled Fixture (`mode: "fixture"`)**: Uses an in-memory HTML catalog (`Northstar Subscription pricing`) with deterministic mutations (`normal`, `revised`, `missing`, `conflict`) and billing/limit parameters to test complete evidence bundling, compatible vs. contradictory claim detection, budget enforcement, and refusal behavior.
-- **Live Public Docs (`mode: "live"`)**: Fetches from four fixed, allowlisted public documentation URLs (`GitHub`, `Vite`, `Cloudflare`, `GitLab`) with redirect rejection, a 2 MB byte cap, an 8.5s timeout, and a 2-minute per-instance cache.
+- **Live Public Docs (`mode: "live"`)**: Fetches from four fixed, allowlisted public documentation URLs (`GitHub`, `Vite`, `Cloudflare`, `GitLab`) with redirect rejection, transient retry/backoff, login-wall/empty-shell detection, a 2 MB byte cap, an 8.5s timeout, and a 2-minute per-instance cache.
   - Unsupported live queries return `REVIEW` with ranked passages and their resolved context—ClauseKeep does **not** fabricate deterministic answers from arbitrary prose.
   - Where exact conditions are structurally recoverable—specifically GitHub Actions `GITHUB_TOKEN` per-repository rate limits—ClauseKeep resolves `NEEDS_CONTEXT` vs. `SUPPORTED` based on explicit `ownership` (`standard` vs. `enterprise`).
+- **Produck MCP Router (`mode: "produck"`)**: Connects to `https://agentic.tryproduck.com/mcp` via `@modelcontextprotocol/sdk` (`StreamableHTTPClientTransport` with `Authorization: Bearer ...`), dynamically discovers routes across 55+ seeded APIs using `search({ code })`, executes multi-service calls using `execute({ code })` with exponential-backoff retries and clean `401 AUTH_REQUIRED` handling, and packs the returned evidence under the caller's `cl100k_base` token budget.
 
 ## Architecture
 
 - [indexer.js](indexer.js): `parse5` DOM walker extracting headings, paragraphs, list items, blockquotes, definition lists (`<dl>/<dt>/<dd>`), tables (column headers, `<td>` row-key binding, `colspan` alignment), and footnote anchor links; cycle-safe transitive closure via `expand()`; header/phrase/identifier-aware BM25 ranking via `rank()`.
-- [engine.js](engine.js): `cl100k_base` token metering (`js-tiktoken`), dependency completeness checks, compatible vs. contradictory claim comparison, alternative-candidate budget fallback, SHA-256 evidence fingerprinting, and strict decision status evaluation.
-- [live.js](live.js): Allowlisted live retrieval (`GitHub`, `Vite`, `Cloudflare`, `GitLab`) with 2-minute in-memory promise caching, cross-source alternatives, and 8-stage execution trace events.
+- [engine.js](engine.js): `cl100k_base` token metering (`js-tiktoken`), login-wall/empty-shell detection (`isInaccessiblePage()`), dependency completeness checks, compatible vs. contradictory claim comparison, alternative-candidate budget fallback, SHA-256 evidence fingerprinting, and strict decision status evaluation.
+- [live.js](live.js): Allowlisted live retrieval (`GitHub`, `Vite`, `Cloudflare`, `GitLab`) with transient retry/backoff, 2-minute in-memory promise caching, cross-source alternatives, and 8-stage execution trace events.
+- [produck.js](produck.js): Produck MCP client (`https://agentic.tryproduck.com/mcp`) running `search({ code })` + `execute({ code })` with Bearer auth (`PRODUCK_API_KEY` or ephemeral `x-produck-key` header), retries on transient `429`/`5xx`/network errors, and budget-checked evidence packing.
 - [bench.js](bench.js):
-  - **30-case controlled regression suite** across budgets (`64`, `128`, `256`, `512`).
+  - **30-case controlled regression suite** across budgets (`64`, `128`, `256`, `512`) with `p50Ms`/`p95Ms` latency reporting.
   - **10-case independent holdout suite** covering separated footnotes with cross-plan isolation, `<td>` row-key table inheritance, `<dl>/<dt>/<dd>` binding, unresolved reference refusal, cycles, compatible vs. contradictory claims, scoped GitHub rules, and alternative candidate fallback.
   - **Equal-budget fixed-window baseline** comparing ClauseKeep against contiguous chunking on separated footnotes.
-- [server.js](server.js): Express 5 REST + NDJSON streaming API, stateless Streamable HTTP MCP server (`/mcp`), Zod v4 validation + JSON Schema discovery (`/api/v1/schema`), security headers, per-IP and global rate limiting, structured JSON logging, HTTP timeouts, and graceful shutdown.
-- [public/](public/): Zero-build client workspace with quickstart presets, interactive dependency graph & inspector, span-level freshness diffing, live execution trace, benchmark laboratory, and developer portal.
+- [server.js](server.js): Express 5 REST + NDJSON streaming API, stateless Streamable HTTP MCP server (`/mcp`), Zod v4 validation + JSON Schema discovery (`/api/v1/schema`), Produck workflow & status endpoints, security headers, per-IP and global rate limiting, structured JSON logging, HTTP timeouts, and graceful shutdown.
+- [public/](public/): Zero-build client workspace (`Pricing replay` | `Live docs` | `Produck MCP`) with quickstart presets, interactive dependency graph & inspector, span-level freshness diffing, live execution trace, benchmark laboratory, and developer portal.
 - [.github/workflows/ci.yml](.github/workflows/ci.yml): Automated CI running syntax checks (`npm run check`), `npm test`, and `npm audit --omit=dev`.
 
 ## Quick Start (Local)
@@ -39,6 +41,8 @@ npm test
 npm start
 ```
 
+Optional: set `PRODUCK_API_KEY` in the environment (grab a key at `https://agentic.tryproduck.com/quickstart`), or pass `x-produck-key` per request / in the UI `Produck MCP` tab.
+
 Open `http://localhost:8080`.
 
 ## API & MCP Endpoints
@@ -47,40 +51,35 @@ Open `http://localhost:8080`.
 | --- | --- | --- |
 | `GET` | `/health`, `/ready` | Instance health and readiness probe |
 | `GET` | `/api/v1/schema` | Machine-readable JSON Schema, statuses, and allowlisted sources |
+| `GET` | `/api/v1/produck/status` | Produck MCP endpoint & server-key configuration status |
 | `GET` | `/api/v1/benchmark?budget=256` | Regression, holdout, and equal-budget baseline benchmark (`64`, `128`, `256`, `512`) |
-| `POST` | `/api/v1/search` | Compact agent decision + evidence packet |
+| `POST` | `/api/v1/search` | Compact agent decision + evidence packet (`fixture`, `live`, `produck`) |
 | `POST` | `/api/v1/search/stream` | NDJSON stream of trace events + final result |
+| `POST` | `/api/v1/produck/workflow` | Multi-service Produck MCP `search()` + `execute()` evidence workflow |
 | `POST` | `/mcp` | Stateless Streamable HTTP MCP server (`search_evidence`, `list_sources`) |
 
 ### Decision Statuses
 
 `MATCH` · `EXCEEDS_LIMIT` · `SUPPORTED` · `REVIEW` · `NEEDS_CONTEXT` · `CONFLICT` · `BUDGET_TOO_SMALL` · `INSUFFICIENT_EVIDENCE`
 
-### Example REST Request
+### Example Produck MCP Workflow Request
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/search \
+curl -X POST http://localhost:8080/api/v1/produck/workflow \
   -H "Content-Type: application/json" \
-  -d '{"query":"Starter","mode":"fixture","billing":"monthly","limit":10,"budget":512}'
-```
-
-### Example Live GitHub Ownership Request
-
-```bash
-curl -X POST http://localhost:8080/api/v1/search \
-  -H "Content-Type: application/json" \
-  -d '{"query":"GitHub GITHUB_TOKEN rate limit per repository","mode":"live","site":"GitHub","ownership":"enterprise","budget":512}'
+  -H "x-produck-key: YOUR_PRODUCK_API_KEY" \
+  -d '{"query":"Discover GitHub and weather API routes via Produck MCP","budget":512}'
 ```
 
 ## Security & Operational Boundaries
 
 - **No arbitrary URL fetching**: Live mode only fetches the 4 hardcoded documentation URLs (`redirect: 'error'`, 2 MB cap, `text/html` content-type check).
-- **No persistence or credentials**: Queries and session history stay in-memory/per-tab and are never logged or stored in a database.
+- **No persistence or leaked credentials**: Queries, session history, and optional `x-produck-key` tokens stay in memory/per-tab and are never logged or stored in a database.
 - **Hardened HTTP**: Content-Security-Policy, `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, same-origin `POST` enforcement, `8kb` JSON body limit, request/header timeouts, and rate limiting (`429` + `Retry-After`).
 - **Non-root container**: `Dockerfile` uses `node:22-bookworm-slim` running as `USER node` on port `8080` with a built-in `HEALTHCHECK`.
 
 ## Verification
 
-- `npm run check` and `npm test`: **15 / 15 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `server.test.js`, and `mcp.test.js`.
+- `npm run check` and `npm test`: **18 / 18 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Controlled benchmark @ `budget=256`: **30 / 30** regression, **10 / 10** independent holdout, **8 / 8** separated-footnote completeness with **0** cross-plan leaks (vs. **0 / 8** complete and **7 / 8** cross-plan leaks for an equal-budget fixed window).
