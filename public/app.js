@@ -37,6 +37,7 @@ function restore(a,tourIdx=-1){
  document.querySelectorAll('#tour button').forEach((b,i)=>b.classList.toggle('on',i===activeTour))
  switchTo(a.mode||'fixture')
  fields.forEach(id=>{if(a[id]!==undefined)$(id).value=a[id]})
+ $('query').oninput?.()
  run()
 }
 
@@ -49,7 +50,7 @@ const tourSteps=[
  ['1. Headline trap ($9* vs $15)',{...initial}],
  ['2. Removed note / budget refusal',{...initial,change:'missing'}],
  ['3. Live Cloudflare tier flip',{...initial,mode:'live',site:'Cloudflare',planTier:'paid',query:'CPU time per HTTP request'}],
- ['4. Produck MCP (4 APIs + bundle)',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}]
+ ['4. Produck MCP search',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}]
 ]
 $('tour').replaceChildren(
  Object.assign(document.createElement('small'),{textContent:'Guided demo:'}),
@@ -93,12 +94,12 @@ $('shareBtn').onclick=async()=>{
   if(a.planTier!=='unknown')p.set('planTier',a.planTier)
   if(a.runtimeVersion)p.set('runtimeVersion',a.runtimeVersion)
  }
- const url=location.origin+'/?'+p.toString()
+ const url=location.origin+'/#'+p.toString()
  try{
   await navigator.clipboard.writeText(url)
   $('shareBtn').textContent='Copied ✓'
   setTimeout(()=>{$('shareBtn').textContent='Copy link'},1600)
- }catch{history.replaceState(null,'','?'+p.toString())}
+ }catch{history.replaceState(null,'','/#'+p.toString())}
 }
 
 $('budget').oninput=()=>$('amount').textContent=$('budget').value
@@ -108,7 +109,7 @@ $('query').oninput=()=>{
  $('plan').value=p||''
 }
 for(const id of ['ownership','planTier','runtimeVersion','budget','limit','billing','change','site'])$(id).onchange=()=>run()
-$('search').onsubmit=e=>{e.preventDefault();run()}
+$('search').onsubmit=e=>{e.preventDefault();run(true)}
 
 function syncUrl(a){
  const p=new URLSearchParams({mode:a.mode,q:a.query,budget:String(a.budget)})
@@ -119,10 +120,10 @@ function syncUrl(a){
   if(a.planTier!=='unknown')p.set('planTier',a.planTier)
   if(a.runtimeVersion)p.set('runtimeVersion',a.runtimeVersion)
  }
- history.replaceState(null,'','?'+p.toString())
+ history.replaceState(null,'','/#'+p.toString())
 }
 
-async function run(){
+async function run(submitted=false){
  if(!$('search').reportValidity())return
  const a=input()
  const liveOrProd=mode==='live'||mode==='produck'
@@ -134,6 +135,10 @@ async function run(){
  controller?.abort()
  const c=controller=new AbortController()
  $('events').innerHTML=$('results').innerHTML=$('elapsed').textContent=''
+ if(mode==='produck'&&!submitted){
+  $('message').textContent='Ready to send this query to Produck and external search providers. Press Search to run. This may use credits.'
+  return
+ }
  $('message').textContent=mode==='produck'?'Running Produck MCP search() + execute()…':'Retrieving evidence…'
  try{
   const headers={'Content-Type':'application/json'}
@@ -187,7 +192,7 @@ async function run(){
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'
 
 function renderDiff(prev,curr){
- if(!prev||prev.a.query!==curr.a.query||prev.r.source.split('/')[0]!==curr.r.source.split('/')[0]||prev.r.fingerprint===curr.r.fingerprint)return ''
+ if(!prev||prev.a.query!==curr.a.query||prev.a.mode!==curr.a.mode||(curr.a.mode!=='fixture'&&prev.r.source!==curr.r.source)||prev.r.fingerprint===curr.r.fingerprint)return ''
  const oldSet=new Set(prev.r.trace.evidence.map(n=>n.text))
  const newSet=new Set(curr.r.trace.evidence.map(n=>n.text))
  const added=[...newSet].filter(x=>!oldSet.has(x))
@@ -225,7 +230,7 @@ function render(r,a){
   ?'<p><strong>Other accessible docs:</strong></p>'+t.alternatives.map(x=>'<p>'+esc(x.source)+' ('+esc(x.status)+', score '+x.score+') · '+esc(x.top)+'</p>').join('')
   :''
  const warnCount=t.safetyWarnings?.length||0
- const safetyPill='<span class="tag '+(warnCount?'warn':'safe')+'">'+(warnCount?'⚠ '+warnCount+' untrusted directive(s) isolated':'✓ 0 injection markers')+'</span>'
+ const safetyPill='<span class="tag '+(warnCount?'warn':'safe')+'">'+(warnCount?'⚠ '+warnCount+' possible directive(s) detected':'✓ 0 injection markers')+'</span>'
  const highlightContext=nodes.map(n=>n.kind==='note'||conflictSet.has(n.id)?'<mark>'+esc(n.text)+'</mark>':esc(n.text)).join(' · ')
  $('results').innerHTML=`
  <article class="hero"><div class="row"><small>${produck?'PRODUCK MCP ROUTER':live?'LIVE DOCUMENTATION':'NORTHSTAR / '+esc(a.change.toUpperCase())}</small><span class="pill ${['MATCH','SUPPORTED'].includes(r.status)?'good':''}">${esc(r.status.replaceAll('_',' '))}</span></div>
@@ -254,7 +259,7 @@ function render(r,a){
  document.querySelector('.node')?.click()
 }
 
-const qp=new URLSearchParams(location.search)
+const qp=new URLSearchParams(location.hash.slice(1)||location.search)
 if(qp.has('q')||qp.has('mode')){
  const m=qp.get('mode')
  restore({
