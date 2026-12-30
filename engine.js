@@ -118,9 +118,11 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
     reason=rate.toLocaleString('en-US')+' requests/hour per repository for '+(enterprise?'Enterprise Cloud resources.':'standard resources.')
    }
   }else if(source.startsWith('https://developers.cloudflare.com/workers/platform/limits')&&/cpu/i.test(query)){
-   const freeCell=bundle.find(n=>n.kind==='cell'&&/^\d+\s*ms$/i.test(n.text))
-   const paidCell=bundle.find(n=>n.kind==='cell'&&/default:\s*30 seconds/i.test(n.text))
-   if(freeCell&&paidCell){
+   const row=bundle.find(n=>n.kind==='cell'&&/^CPU time per HTTP request$/i.test(n.text))
+   const scoped=label=>bundle.find(n=>n.kind==='cell'&&n.refs.includes(row?.id)&&
+    bundle.some(h=>h.kind==='header'&&h.text===label&&n.refs.includes(h.id)))
+   const freeCell=scoped('Workers Free'),paidCell=scoped('Workers Paid')
+   if(freeCell&&paidCell&&/http/i.test(query)&&!/(cron|scheduled)/i.test(query)){
     if(planTier==='unknown'){
      status='NEEDS_CONTEXT'
      reason='Are you running on Cloudflare Workers Free or Workers Paid?'

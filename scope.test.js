@@ -56,3 +56,12 @@ test('changed source minimums override earlier Vite requirements',()=>{
  assert.equal(check('22.15invalid'),'NEEDS_CONTEXT')
  assert.equal(check('23'),'NEEDS_CONTEXT')
 })
+
+test('Workers limits are bound to the HTTP row and the column, not the value format',()=>{
+ const url='https://developers.cloudflare.com/workers/platform/limits/'
+ const html='<table><tr><th>Limit</th><th>Workers Paid</th><th>Workers Free</th></tr><tr><td>CPU time per HTTP request</td><td>60 seconds</td><td>12 ms</td></tr></table>'
+ const q={query:'CPU time per HTTP request',planTier:'paid'}
+ assert.match(evaluate(q,{url,html}).reason,/60 seconds/)
+ assert.equal(evaluate(q,{url,html:html.replace('HTTP request','Cron Trigger')}).status,'REVIEW')
+ assert.equal(evaluate(q,{url,html:html.replace('Workers Paid','Unknown')}).status,'REVIEW')
+})
