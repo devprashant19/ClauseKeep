@@ -1,0 +1,11 @@
+*
+!Dockerfile
+!package.json
+!package-lock.json
+!server.js
+!engine.js
+!indexer.js
+!live.js
+!bench.js
+!public/
+!public/**
