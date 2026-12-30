@@ -1,7 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {Script} from 'node:vm'
 process.env.NODE_ENV='test'
 const {app}=await import('./server.js')
+
+test('client script parses cleanly without syntax errors',()=>{
+ const code=readFileSync(new URL('./public/app.js',import.meta.url),'utf8')
+ assert.doesNotThrow(()=>new Script(code))
+})
 
 test('search response, trace and validation',async t=>{
  const s=app.listen(0,'127.0.0.1')

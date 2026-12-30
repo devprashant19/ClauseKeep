@@ -80,6 +80,6 @@ curl -X POST http://localhost:8080/api/v1/produck/workflow \
 
 ## Verification
 
-- `npm run check` and `npm test`: **21 / 21 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
+- `npm run check` and `npm test`: **22 / 22 tests passing** across `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Controlled benchmark @ `budget=256`: **30 / 30** regression, **10 / 10** independent holdout, **8 / 8** separated-footnote completeness with **0** cross-plan leaks (vs. **0 / 8** complete and **7 / 8** cross-plan leaks for an equal-budget fixed window).
