@@ -50,10 +50,17 @@ export async function search(input,emit=()=>{}){
  step('Retrieve HTML',live?ready.length+' of '+urls.length+' sources accessible':'Local snapshot • '+input.change)
  if(live&&!ready.length)throw Error('No accessible documents. Try another source.')
  const results=live?ready.map(d=>evaluate(input,d)):[evaluate(input)]
- const score=r=>r.trace.candidates[0]?.score||0
- const winner=results.sort((a,b)=>score(b)-score(a))[0]
+ const score=r=>(r.trace.candidates[0]?.score||0)+(['SUPPORTED','NEEDS_CONTEXT'].includes(r.status)?3:0)
+ const sorted=[...results].sort((a,b)=>score(b)-score(a))
+ const winner=sorted[0]
  const t=winner.trace
  t.sources=urls.map(([site,url],i)=>({site,url,ok:docs[i].status==='fulfilled'}))
+ t.alternatives=sorted.slice(1).filter(r=>r.trace.candidates.length).map(r=>({
+  source:r.source,
+  status:r.status,
+  score:+(r.trace.candidates[0]?.score||0).toFixed(2),
+  top:r.trace.baseline.slice(0,140)
+ }))
  step('Parse structure',t.passages+' spans in winning document')
  step('Rank passages',t.candidates.length+' candidates retained')
  step('Resolve dependencies',t.evidence.length+' spans • '+t.missing.length+' unresolved')

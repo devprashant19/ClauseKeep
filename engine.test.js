@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {evaluate,tokens} from './engine.js'
+import {evaluate,tokens,areClaimsContradictory} from './engine.js'
 
 test('pricing conditions and controlled changes',()=>{
  const q={query:'Starter monthly price'}
@@ -20,4 +20,9 @@ test('handles missing plan context, unmatched queries, and conflict trace IDs',(
  assert.equal(conflict.trace.conflicts.length,1)
  assert.ok(conflict.packet.evidence.some(n=>n.id===conflict.trace.conflicts[0]))
  assert.equal(evaluate({query:'Starter monthly',change:'missing',budget:32}).status,'INSUFFICIENT_EVIDENCE')
+})
+
+test('distinguishes compatible billing periods from conflicting same-period rates',()=>{
+ assert.equal(areClaimsContradictory('Starter annual billing costs $9','Starter monthly billing costs $15'),false)
+ assert.equal(areClaimsContradictory('Starter monthly billing costs $15','Starter monthly billing costs $19'),true)
 })

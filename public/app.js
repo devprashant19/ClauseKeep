@@ -38,6 +38,7 @@ const presets=[
  ['Conflicting rates',{...initial,change:'conflict'}],
  ['Tight budget (64 tok)',{...initial,budget:64}],
  ['Live: GitHub token',{...initial,mode:'live',site:'GitHub',ownership:'unknown',query:'GitHub GITHUB_TOKEN rate limit per repository'}],
+ ['Live: Cloudflare CPU',{...initial,mode:'live',site:'Cloudflare',ownership:'unknown',query:'CPU time per HTTP request'}],
  ['Live: Vite 7 Node.js',{...initial,mode:'live',site:'Vite',ownership:'unknown',query:'Vite 7 Node.js version requirements'}]
 ]
 $('presets').replaceChildren(...presets.map(([label,cfg])=>{
@@ -114,37 +115,55 @@ async function run(){
 
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'
 
+function renderDiff(prev,curr){
+ if(!prev||prev.a.query!==curr.a.query||prev.r.source.split('/')[0]!==curr.r.source.split('/')[0]||prev.r.fingerprint===curr.r.fingerprint)return ''
+ const oldSet=new Set(prev.r.trace.evidence.map(n=>n.text))
+ const newSet=new Set(curr.r.trace.evidence.map(n=>n.text))
+ const added=[...newSet].filter(x=>!oldSet.has(x))
+ const removed=[...oldSet].filter(x=>!newSet.has(x))
+ const parts=[]
+ if(added.length)parts.push('+ '+added.map(x=>esc(x.slice(0,70))).join('; '))
+ if(removed.length)parts.push('− '+removed.map(x=>esc(x.slice(0,70))).join('; '))
+ return '<div class="diff"><small>EVIDENCE CHANGED · PRIOR '+esc(prev.r.status)+' ('+esc(prev.r.fingerprint)+')</small>'+(parts.length?'<p>'+parts.join('<br>')+'</p>':'')+'</div>'
+}
+
 function render(r,a){
  const {trace:t,...agent}=r
  const live=a.mode==='live',nodes=t.evidence,conflictSet=new Set(t.conflicts||[])
- const diff=last&&last.a.query===a.query&&last.r.source.split('/')[0]===r.source.split('/')[0]&&last.r.fingerprint!==r.fingerprint
- const nodeLabel=n=>conflictSet.has(n.id)?'conflict':n.kind
- const node=n=>'<button type="button" class="node '+esc(n.kind)+(conflictSet.has(n.id)?' conflict':'')+'" data-id="'+esc(n.id)+'"><small>'+esc(n.id)+' / '+esc(nodeLabel(n))+'</small>'+esc(n.text.slice(0,110))+(n.text.length>110?'…':'')+'</button>'
+ const roleLabel=(n,idx)=>{
+  if(conflictSet.has(n.id))return 'conflicting claim'
+  if(idx===0)return 'primary match'
+  return n.kind==='header'?'column header':n.kind==='note'?'footnote':n.kind
+ }
+ const node=(n,idx)=>'<button type="button" class="node '+esc(n.kind)+(conflictSet.has(n.id)?' conflict':'')+'" data-id="'+esc(n.id)+'"><small>'+esc(n.id)+' / '+esc(roleLabel(n,idx))+'</small>'+esc(n.text.slice(0,110))+(n.text.length>110?'…':'')+'</button>'
  const sourceLog=t.sources?.length
   ?t.sources.map(s=>'<p>'+esc(s.site)+' · '+(s.ok?'Retrieved':'Unavailable')+'</p>').join('')
   :'<p>Controlled fixture · Northstar ('+esc(a.change)+')</p>'
+ const altLog=t.alternatives?.length
+  ?'<p><strong>Other accessible docs:</strong></p>'+t.alternatives.map(x=>'<p>'+esc(x.source)+' ('+esc(x.status)+', score '+x.score+') · '+esc(x.top)+'</p>').join('')
+  :''
  $('results').innerHTML=`
  <article class="hero"><div class="row"><small>${live?'LIVE DOCUMENTATION':'NORTHSTAR / '+esc(a.change.toUpperCase())}</small><span class="pill ${['MATCH','SUPPORTED'].includes(r.status)?'good':''}">${esc(r.status.replaceAll('_',' '))}</span></div>
  <h2>${esc(r.reason)}</h2>
- ${diff?'<p>Evidence changed · prior decision '+esc(last.r.status)+'</p>':''}
+ ${renderDiff(last,{a,r})}
  ${metrics([['Source spans',t.passages],['Packet / budget',(r.packet?r.minimum:'—')+' / '+a.budget],['Full text tokens',t.fullTokens]])}</article>
  <article><div class="row"><h2>Evidence map</h2><small>${nodes.length} selected spans</small></div>
- ${nodes.length?'<div class="graph"><div>'+node(nodes[0])+'</div><div>'+nodes.slice(1).map(node).join('')+'</div></div>':''}
+ ${nodes.length?'<div class="graph"><div>'+node(nodes[0],0)+'</div><div>'+nodes.slice(1).map((n,i)=>node(n,i+1)).join('')+'</div></div>':''}
  <div id="inspector"></div>
  ${t.missing.length?'<p>Unresolved links · '+esc(t.missing.join(', '))+'</p>':''}
  <p class="sub">${r.packet?'Included in agent packet':'Diagnostic preview only · no packet returned'} · ${r.minimum} tokens to pack</p>
  ${live&&t.fetched?'<a target="_blank" rel="noopener" href="'+esc(r.source)+'">Open original ↗</a> <small>'+esc(t.fetched)+'</small>':''}
  </article>
  <article><h2>Passage vs. complete context</h2><div class="pair"><div><small>TOP PASSAGE</small><p>${esc(t.baseline||'No match')}</p></div><div><small>AGENT PACKET</small><p>${esc(r.packet?nodes.map(n=>n.text).join(' · '):r.status)}</p></div></div>
- <details><summary>Ranking &amp; source availability</summary>${sourceLog}${t.candidates.map(n=>'<p>'+n.score.toFixed(2)+' · '+esc(n.text)+'</p>').join('')}</details>
+ <details><summary>Ranking &amp; source availability</summary>${sourceLog}${altLog}${t.candidates.map(n=>'<p>'+n.score.toFixed(2)+' · '+esc(n.text)+'</p>').join('')}</details>
  <details><summary>Inspect API response</summary><pre>${json(agent)}</pre></details></article>`
  last={a,r}
- document.querySelectorAll('.node').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('.node').forEach((b,idx)=>b.onclick=()=>{
   const n=nodes.find(x=>x.id===b.dataset.id)
   if(!n)return
   document.querySelectorAll('.node').forEach(el=>el.classList.toggle('active',el===b))
   const isConflict=conflictSet.has(n.id)
-  $('inspector').innerHTML='<small>'+esc(n.id)+' · '+esc(isConflict?'conflicting claim':n.kind)+' · references '+esc(n.refs.join(', ')||'none')+'</small><p class="quote'+(isConflict?' conflict':'')+'">'+esc(n.text)+'</p>'
+  $('inspector').innerHTML='<small>'+esc(n.id)+' · '+esc(roleLabel(n,idx))+' · references '+esc(n.refs.join(', ')||'none')+'</small><p class="quote'+(isConflict?' conflict':'')+'">'+esc(n.text)+'</p>'
  })
  document.querySelector('.node')?.click()
 }
@@ -172,15 +191,18 @@ async function lab(){
   const data=await resp.json()
   if(size!==$('size').value)return
   report=data
-  const rows=data.rows,s=data.summary
-  $('scores').innerHTML='<article class="hero">'+metrics([
-   ['Correct outcomes',data.correct+' / '+s.total],
-   ['Complete decisions',s.completeCorrect+' / '+s.completeTotal],
-   ['Correct refusals',s.refusalCorrect+' / '+s.refusalTotal],
-   ['Avg packet tokens',s.avgPacketTokens+' tok'],
-   ['Full fixture tokens',s.avgFullTokens+' tok'],
-   ['Token savings',s.tokenSavingsPct+'%']
-  ])+'</article><article class="scroll"><h2>Case explorer</h2><p>Results cached per instance and budget. Times include local evaluation only.</p><table><thead><tr>'+['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.required,r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></article>'
+  const rows=data.rows,s=data.summary,h=data.holdout,bc=data.baselineComparison
+  $('scores').innerHTML=`<article class="hero">${metrics([
+   ['Regression suite',data.correct+' / '+s.total],
+   ['Holdout suite',h.passed+' / '+h.total],
+   ['Token savings',s.tokenSavingsPct+'%'],
+   ['Separated footnotes (CK vs FW)',bc.clauseKeepComplete+'/'+bc.cases+' vs '+bc.fixedWindowComplete+'/'+bc.cases],
+   ['Fixed-window leaks',bc.fixedWindowCrossPlanLeaks+' / '+bc.cases],
+   ['Avg packet / full',s.avgPacketTokens+' / '+s.avgFullTokens]
+  ])}</article>
+  <article class="scroll"><h2>Independent holdout suite (${h.passed} / ${h.total})</h2><p>Separated from regression catalog: cross-plan isolation, table row-key inheritance, definition lists, broken references, cycles, compatibility vs conflict, and scoped GitHub rules.</p><table><thead><tr><th>Case</th><th>Check</th><th>Status</th><th>Actual</th><th>Time</th></tr></thead><tbody>${h.items.map(i=>'<tr><td>'+esc(i.id)+'</td><td>'+esc(i.label)+'</td><td>'+(i.passed?'✓ PASS':'× FAIL')+'</td><td>'+esc(i.actual)+'</td><td>'+i.ms+' ms</td></tr>').join('')}</tbody></table></article>
+  <article class="scroll"><h2>Equal-budget baseline comparison (separated footnotes @ ${bc.budget} tokens)</h2><p>Compares ClauseKeep dependency expansion against a contiguous fixed-window chunk starting at the top match under the same token budget.</p><table><thead><tr><th>Plan</th><th>ClauseKeep tokens</th><th>ClauseKeep complete</th><th>Fixed-window nodes</th><th>Fixed-window complete</th><th>Cross-plan leak</th></tr></thead><tbody>${bc.rows.map(r=>'<tr><td>'+esc(r.plan)+'</td><td>'+r.ckTokens+'</td><td>'+(r.ckComplete?'✓ Yes':'× No')+'</td><td>'+r.fwNodes+'</td><td>'+(r.fwHasNote?'✓ Yes':'× No')+'</td><td>'+(r.fwLeaked?'⚠ Yes':'✓ None')+'</td></tr>').join('')}</tbody></table></article>
+  <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><p>Results cached per instance and budget. Times include local evaluation only.</p><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.required,r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table></article>`
   $('download').disabled=false
  }catch{$('scores').textContent='Benchmark unavailable. Please retry.'}
 }

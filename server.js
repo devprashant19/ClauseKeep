@@ -49,7 +49,7 @@ app.use((req,res,next)=>{
 })
 
 app.get(['/health','/ready'],(_,res)=>res.json({ok:true,service:'clausekeep',uptimeSec:Math.round(process.uptime())}))
-app.use(express.static('public'))
+app.use(express.static('public',{dotfiles:'ignore',maxAge:'5m'}))
 
 let windowStart=0,globalCount=0
 const ipCounts=new Map()
@@ -182,6 +182,9 @@ if(process.env.NODE_ENV!=='test'){
  const server=app.listen(port,'0.0.0.0',()=>{
   log('INFO','server_started',{port,nodeEnv:process.env.NODE_ENV||'development'})
  })
+ server.requestTimeout=25000
+ server.headersTimeout=10000
+ server.keepAliveTimeout=65000
  const shutdown=signal=>{
   log('INFO','server_stopping',{signal})
   server.close(()=>process.exit(0))

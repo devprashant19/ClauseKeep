@@ -17,13 +17,45 @@ export function catalog(change='normal'){
  (change==='conflict'?'<p>'+name+' monthly billing costs $'+(m+4)+'.</p>':'')+'</section>').join('')+'</main>'
 }
 
+export function extractClaim(text){
+ const m=text.match(/^([A-Z][a-z]+)\s+(?:costs\s+\$(\d+)\s+per\s+month|(?:(monthly|annual)\s+billing\s+costs|\$(\d+)\s+requires\s+(annual))[^$]*\$?(\d+)?)/i)
+ if(m){
+  const plan=m[1]
+  if(m[2])return {plan,period:'unspecified',amount:Number(m[2]),unit:'USD/mo'}
+  const period=(m[3]||m[5]||'monthly').toLowerCase()
+  const amount=Number(m[4]||m[6]||text.match(/\$(\d+)/)?.[1])
+  if(!Number.isNaN(amount))return {plan,period,amount,unit:'USD/mo'}
+ }
+ const alt=text.match(/([A-Z][a-z]+).*?\$([0-9]+)\s*(?:\/mo|per month)?.*?(monthly|annual)/i)
+ if(alt)return {plan:alt[1],period:alt[3].toLowerCase(),amount:Number(alt[2]),unit:'USD/mo'}
+ return null
+}
+
+export function areClaimsContradictory(a,b){
+ const ca=extractClaim(a),cb=extractClaim(b)
+ if(!ca||!cb)return false
+ return ca.plan.toLowerCase()===cb.plan.toLowerCase()&&
+  ca.period===cb.period&&
+  ca.unit===cb.unit&&
+  ca.period!=='unspecified'&&
+  ca.amount!==cb.amount
+}
+
 export function evaluate({query,budget=512,limit=10,billing='monthly',change='normal',ownership='unknown'},doc={}){
  const html=doc.html??catalog(change),source=doc.url||'fixture:Northstar/'+change
  const nodes=parse(html),ranked=rank(nodes,query)
  const plan=doc.html?null:plans.find(([name])=>query.toLowerCase().split(/\W+/).includes(name.toLowerCase()))
- const top=plan?nodes.find(n=>n.text.startsWith(plan[0]+' costs')):ranked[0]
- const {bundle,missing}=expand(nodes,top?.id)
+ let top=plan?nodes.find(n=>n.text.startsWith(plan[0]+' costs')):ranked[0]
+ let {bundle,missing}=expand(nodes,top?.id)
  const conflicts=plan?nodes.filter(n=>n.text.startsWith(plan[0]+' monthly billing costs')):[]
+ if(top&&!plan&&!missing.length&&tokens({source,evidence:bundle})>budget){
+  for(const alt of ranked.slice(1,5)){
+   const next=expand(nodes,alt.id)
+   if(!next.missing.length&&tokens({source,evidence:next.bundle})<=budget){
+    top=alt;bundle=next.bundle;missing=next.missing;break
+   }
+  }
+ }
  const evidence=[...bundle,...conflicts]
  const packet={source,evidence},minimum=tokens(packet)
  const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
@@ -50,14 +82,15 @@ export function evaluate({query,budget=512,limit=10,billing='monthly',change='no
    }
   }
  }else if(plan&&top){
-  if(conflicts.length){
+  const note=bundle.find(n=>n.kind==='note')?.text||''
+  const realConflict=conflicts.some(c=>areClaimsContradictory(note.replace(/^\*[^.]*\.\s*/,''),c.text))
+  if(realConflict||conflicts.length){
    status='CONFLICT'
    reason='Two different monthly rates appear for the same plan.'
   }else if(billing==='unknown'){
    status='NEEDS_CONTEXT'
    reason='Can you commit to annual billing?'
   }else{
-   const note=bundle.find(n=>n.kind==='note')?.text||''
    const value=note.match(billing==='monthly'?/Monthly billing costs \$(\d+)/:/\$(\d+) requires annual/)
    if(value){
     price=Number(value[1])

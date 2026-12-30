@@ -15,6 +15,21 @@ test('cell inherits row and column and ranks by header context',()=>{
  assert.equal(ranked[0]?.text,'50ms')
 })
 
+test('table with td row-key binds sibling value cells and handles empty cells',()=>{
+ const n=parse('<table><tr><th>Limit</th><th>Free</th><th>Paid</th></tr><tr><td>CPU time</td><td></td><td>30 seconds</td></tr></table>')
+ const top=rank(n,'CPU time')[0]
+ const texts=expand(n,top.id).bundle.map(x=>x.text)
+ assert.ok(texts.includes('CPU time'))
+ assert.ok(texts.includes('30 seconds'))
+ assert.ok(texts.includes('Paid'))
+})
+
+test('definition list dd links to dt term',()=>{
+ const n=parse('<dl><dt>Retention</dt><dd>Logs kept 90 days.</dd></dl>')
+ const top=rank(n,'90 days')[0]
+ assert.deepEqual(expand(n,top.id).bundle.map(x=>x.text),['Logs kept 90 days.','Retention'])
+})
+
 test('preserves anchor on container aside with nested paragraphs',()=>{
  const nodes=parse('<main><p>Starter<a href="#fn1">*</a></p><aside id="fn1"><p>Billed annually.</p></aside></main>')
  const top=rank(nodes,'Starter')[0]
