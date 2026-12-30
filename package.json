@@ -10,9 +10,9 @@
     "test": "node --test"
   },
   "dependencies": {
-    "cheerio": "1.0.0",
-    "js-tiktoken": "^1.0.21",
     "@modelcontextprotocol/sdk": "^1.26.0",
-    "express": "^5.1.0"
+    "cheerio": "^1.2.0",
+    "express": "^5.1.0",
+    "js-tiktoken": "^1.0.21"
   }
 }
