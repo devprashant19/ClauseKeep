@@ -1,38 +1,45 @@
-import {load} from 'cheerio'
+import {parse as read} from 'parse5'
 const words=s=>s.toLowerCase().match(/[\p{L}\d]+/gu)?.filter(w=>w.length>1&&!['the','for','of','what','how','is','an','does','can','to','it','with','and','my','in','per'].includes(w))||[]
 export function parse(html){
- const $=load(html)
- $('script,style,noscript,template,nav,footer,form,svg,[hidden],[aria-hidden=true]').remove()
- const clean=e=>$(e).text().replace(/\s+/g,' ').trim()
- const root=$('main').first().length?$('main').first():$('body')
- const nodes=[],ids=new Map(),head=[]
- function add(e,kind,text,refs=[]){
-  const id='s'+(nodes.length+1)
-  const anchor=$(e).attr('id')
-  if(anchor)ids.set(anchor,id)
-  const node={id,kind,text,anchor,refs:[...new Set(refs.filter(Boolean))]}
-  nodes.push(node)
-  return node
- }
- root.find('h1,h2,h3,h4,h5,h6,p,li,th,td,aside,dd,dt').each((_,e)=>{
-  if(nodes.length>=2500)return
-  let tag=e.name,t=clean(e)
-  if(!t||t.length>6000)return
-  if(/^h\d/.test(tag)){
-   head.length=+tag[1]-1
-   head.push(add(e,'heading',t,head).id)
+ const root=read(html),head=[],nodes=[],ids=new Map()
+ const skip=new Set('script style nav footer form svg template noscript'.split(' '))
+ const attr=(e,key)=>e.attrs?.find(a=>a.name===key)?.value
+ const children=e=>(e.childNodes||[]).filter(c=>!skip.has(c.tagName)&&attr(c,'hidden')===undefined&&attr(c,'aria-hidden')!=='true')
+ function find(e,tag,d=0){if(d>70)return; if(e.tagName===tag)return e; for(const c of children(e)){const x=find(c,tag,d+1);if(x)return x}}
+ function walk(e,depth,table){
+  if(depth>70||nodes.length>=2500)return
+  const tag=e.tagName||'',kids=children(e)
+  if(tag==='table')table={cols:[]}
+  if(tag==='tr'&&table){table.row=null;table.i=0;table.n=(table.n||0)+1}
+  if(!/^(h[1-6]|p|li|th|td|aside|dd|dt)$/.test(tag)||(['aside','li'].includes(tag)&&kids.some(c=>['p','ul','ol'].includes(c.tagName)))){
+   for(const child of kids)walk(child,depth+1,table)
    return
   }
-  if($(e).parents('td,th').length||(['aside','li'].includes(tag)&&$(e).find('p,li').length))return
-  const links=$(e).find('a[href^="#"]').toArray().filter(a=>/^\s*[*†‡\d\[\]]+\s*$/.test(clean(a))||$(a).parents('sup').length).map(a=>$(a).attr('href'))
-  let refs=[...head,...links]
-  if(tag==='td'){
-   let col=$(e).index(),table=$(e).closest('table')
-   refs.push($(e).siblings('th').first().data('key'),table.find('tr').first().children('th').eq(col).data('key'))
+  const links=[]
+  function collect(n,d){
+   if(d>70)return ''
+   if(n.nodeName==='#text')return n.value
+   const s=children(n).map(c=>collect(c,d+1)).join('')
+   const href=attr(n,'href')
+   if(n.tagName==='a'&&href?.startsWith('#')&&(/^[*†‡\d\[\]]+$/.test(s.trim())||n.parentNode.tagName==='sup'))links.push(href)
+   return s
   }
-  const node=add(e,tag==='th'?'header':tag==='td'?'cell':tag==='aside'?'note':'passage',t,refs)
-  $(e).data('key',node.id)
- })
+  const text=collect(e,0).replace(/\s+/g,' ').trim()
+  if(!text||text.length>6000)return
+  const id='s'+(nodes.length+1),anchor=attr(e,'id')
+  if(anchor)ids.set(anchor,id)
+  const heading=/^h[1-6]$/.test(tag)
+  if(heading)head.length=+tag[1]-1
+  if(table&&['th','td'].includes(tag)){
+   const col=table.i++
+   if(tag==='td')links.push(table.row,table.cols[col])
+   else if(table.n===1)table.cols[col]=id
+   else table.row=id
+  }
+  nodes.push({id,kind:heading?'heading':tag==='th'?'header':tag==='td'?'cell':tag==='aside'?'note':'passage',text,anchor,refs:[...new Set([...head,...links].filter(Boolean))]})
+  if(heading)head.push(id)
+ }
+ walk(find(root,'main')||root,0)
  for(const node of nodes)node.refs=node.refs.map(r=>r.startsWith('#')?ids.get(r.slice(1))||r:r)
  return nodes
 }
@@ -62,3 +69,5 @@ export function rank(nodes,query){
   return {...n,score}
  }).filter(n=>n.score>0).sort((a,b)=>b.score-a.score)
 }
+
+
