@@ -303,15 +303,15 @@ async function lab(){
   const rows=data.rows,s=data.summary,h=data.holdout,bc=data.baselineComparison
   $('scores').innerHTML=`<article class="hero">${metrics([
    ['Regression suite',data.correct+' / '+s.total],
-   ['Holdout suite',h.passed+' / '+h.total],
-   ['Token savings',s.tokenSavingsPct+'%'],
+   ['Curated checks',h.passed+' / '+h.total],
+   ['Token savings · '+s.compressedCases+' complete',s.tokenSavingsPct===null?'N/A':s.tokenSavingsPct+'%'],
    ['Separated footnotes (CK vs FW)',bc.clauseKeepComplete+'/'+bc.cases+' vs '+bc.fixedWindowComplete+'/'+bc.cases],
    ['Fixed-window leaks',bc.fixedWindowCrossPlanLeaks+' / '+bc.cases],
    ['Latency (p50 / p95)',s.p50Ms+' / '+s.p95Ms+' ms']
   ])}</article>
-  <article class="scroll"><h2>Independent holdout suite (${h.passed} / ${h.total})</h2><p>Separated from regression catalog: cross-plan isolation, table row-key inheritance, definition lists, broken references, cycles, compatibility vs conflict, and scoped GitHub rules.</p><table><thead><tr><th>Case</th><th>Check</th><th>Status</th><th>Actual</th><th>Time</th></tr></thead><tbody>${h.items.map(i=>'<tr><td>'+esc(i.id)+'</td><td>'+esc(i.label)+'</td><td>'+(i.passed?'✓ PASS':'× FAIL')+'</td><td>'+esc(i.actual)+'</td><td>'+i.ms+' ms</td></tr>').join('')}</tbody></table></article>
+  <article class="scroll"><h2>Curated checks (${h.passed} / ${h.total})</h2><p>Separated from regression catalog: cross-plan isolation, table row-key inheritance, definition lists, broken references, cycles, compatibility vs conflict, and scoped GitHub rules.</p><table><thead><tr><th>Case</th><th>Check</th><th>Status</th><th>Actual</th><th>Time</th></tr></thead><tbody>${h.items.map(i=>'<tr><td>'+esc(i.id)+'</td><td>'+esc(i.label)+'</td><td>'+(i.passed?'✓ PASS':'× FAIL')+'</td><td>'+esc(i.actual)+'</td><td>'+i.ms+' ms</td></tr>').join('')}</tbody></table></article>
   <article class="scroll"><h2>Equal-budget baseline comparison (separated footnotes @ ${bc.budget} tokens)</h2><p>Compares ClauseKeep dependency expansion against a contiguous fixed-window chunk starting at the top match under the same token budget.</p><table><thead><tr><th>Plan</th><th>ClauseKeep tokens</th><th>ClauseKeep complete</th><th>Fixed-window nodes</th><th>Fixed-window complete</th><th>Cross-plan leak</th></tr></thead><tbody>${bc.rows.map(r=>'<tr><td>'+esc(r.plan)+'</td><td>'+r.ckTokens+'</td><td>'+(r.ckComplete?'✓ Yes':'× No')+'</td><td>'+r.fwNodes+'</td><td>'+(r.fwHasNote?'✓ Yes':'× No')+'</td><td>'+(r.fwLeaked?'⚠ Yes':'✓ None')+'</td></tr>').join('')}</tbody></table></article>
-  <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><p>Results cached per instance and budget. Times include local evaluation only.</p><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.required,r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table></article>`
+  <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><p>Results cached per instance and budget. Times include local evaluation only.</p><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Required tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.required,r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table></article>`
   $('download').disabled=false
  }catch{$('scores').textContent='Benchmark unavailable. Please retry.'}
 }

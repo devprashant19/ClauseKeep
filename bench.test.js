@@ -17,3 +17,10 @@ test('all controlled cases at 512, holdout suite, and equal-budget baseline',()=
  assert.ok(res256.baselineComparison.fixedWindowCrossPlanLeaks>0)
  assert.ok(benchmark(64).correct<30)
 })
+
+test('refusals cannot be reported as token savings',()=>{
+ const small=benchmark(64),large=benchmark(256)
+ assert.equal(small.summary.tokenSavingsPct,null)
+ assert.equal(large.summary.compressedCases,26)
+ assert.ok(small.rows.every(r=>r.returned===null))
+})

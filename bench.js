@@ -182,6 +182,7 @@ export function benchmark(budget=256){
    baseline:base,
    baselineTokens:tokens(base),
    required:r.minimum,
+   returned:r.packet?tokens(r.packet):null,
    full:r.trace.fullTokens,
    ms:+(performance.now()-t).toFixed(2)
   }
@@ -189,9 +190,12 @@ export function benchmark(budget=256){
 
  const completeCorrect=rows.slice(0,26).filter(r=>r.correct).length
  const refusalCorrect=rows.slice(26).filter(r=>r.correct).length
- const avgPacketTokens=Math.round(rows.reduce((s,r)=>s+r.required,0)/rows.length)
- const avgFullTokens=Math.round(rows.reduce((s,r)=>s+r.full,0)/rows.length)
- const tokenSavingsPct=Math.round((1-avgPacketTokens/avgFullTokens)*100)
+ const completed=rows.filter(r=>r.correct&&r.returned!==null)
+ const packetTotal=completed.reduce((total,r)=>total+r.returned,0)
+ const fullTotal=completed.reduce((total,r)=>total+r.full,0)
+ const avgPacketTokens=completed.length?Math.round(packetTotal/completed.length):null
+ const avgFullTokens=completed.length?Math.round(fullTotal/completed.length):null
+ const tokenSavingsPct=fullTotal?Math.round((1-packetTotal/fullTotal)*100):null
  const times=[...rows.map(r=>r.ms)].sort((a,b)=>a-b)
  const p50Ms=times[Math.floor(times.length*0.5)]||0
  const p95Ms=times[Math.min(times.length-1,Math.floor(times.length*0.95))]||0
@@ -206,6 +210,7 @@ export function benchmark(budget=256){
    completeTotal:26,
    refusalCorrect,
    refusalTotal:4,
+   compressedCases:completed.length,
    avgPacketTokens,
    avgFullTokens,
    tokenSavingsPct,
