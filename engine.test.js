@@ -1,12 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {evaluate,tokens} from './engine.js'
+
 test('pricing conditions and controlled changes',()=>{
  const q={query:'Starter monthly price'}
  for(const [opts,status] of [[{},'EXCEEDS_LIMIT'],[{billing:'annual'},'MATCH'],[{billing:'unknown'},'NEEDS_CONTEXT'],[{change:'revised'},'MATCH'],[{change:'missing'},'INSUFFICIENT_EVIDENCE'],[{change:'conflict'},'CONFLICT']])
- assert.equal(evaluate({...q,...opts}).status,status)
+  assert.equal(evaluate({...q,...opts}).status,status)
  const {minimum,packet}=evaluate(q)
  assert.equal(tokens(packet),minimum)
  assert.equal(evaluate({...q,budget:minimum-1}).packet,null)
  assert.equal(evaluate({...q,budget:minimum}).price,15)
+})
+
+test('handles missing plan context, unmatched queries, and conflict trace IDs',()=>{
+ assert.equal(evaluate({query:'shared workspace limits'}).status,'NEEDS_CONTEXT')
+ assert.equal(evaluate({query:'nonexistent quantum widget'}).status,'INSUFFICIENT_EVIDENCE')
+ const conflict=evaluate({query:'Starter monthly',change:'conflict'})
+ assert.equal(conflict.status,'CONFLICT')
+ assert.equal(conflict.trace.conflicts.length,1)
+ assert.ok(conflict.packet.evidence.some(n=>n.id===conflict.trace.conflicts[0]))
+ assert.equal(evaluate({query:'Starter monthly',change:'missing',budget:32}).status,'INSUFFICIENT_EVIDENCE')
 })

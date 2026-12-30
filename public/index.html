@@ -1,17 +1,128 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ClauseKeep · Evidence search</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body><header><div class="wrap bar"><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong><nav><button data-tab="desk" class="on">Workspace</button><button data-tab="lab">Benchmarks</button><button data-tab="dev">Developers</button></nav><a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a></div></header>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>ClauseKeep · Evidence search</title>
+ <link rel="stylesheet" href="/style.css">
+ <script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+ <div class="wrap bar">
+  <strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong>
+  <nav role="tablist" aria-label="Primary views">
+   <button role="tab" aria-selected="true" data-tab="desk" class="on">Workspace</button>
+   <button role="tab" aria-selected="false" data-tab="lab">Benchmarks</button>
+   <button role="tab" aria-selected="false" data-tab="dev">Developers</button>
+  </nav>
+  <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a>
+ </div>
+</header>
 <main class="wrap">
-<section id="desk">
-<div class="row intro"><h1>Evidence explorer</h1><div class="switch"><button id="demo" class="on">Pricing replay</button><button id="live">Live docs</button></div></div>
-<form id="search"><div class="search"><span aria-hidden="true">⌕</span><input aria-label="Search query" id="query" maxlength="240" required minlength="2" value="What does Starter cost per month?"><button class="primary" id="run">Search ↗</button></div>
-<div class="controls"><div id="sim"><label>Plan <select id="plan"></select></label><label>Billing <select id="billing"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="unknown">Unknown</option></select></label><label>Limit $<input id="limit" type="number" value="10" min="0" max="100000"></label><label>Snapshot <select id="change"><option value="normal">Original</option><option value="revised">Revised</option><option value="missing">Note removed</option><option value="conflict">Conflicting</option></select></label></div>
-<label id="docs" hidden>Search <select id="site"><option value="">All 4 sources</option><option>GitHub</option><option>Vite</option><option>Cloudflare</option><option>GitLab</option></select></label><label hidden id="ownerLabel">GitHub resources <select id="ownership"><option value="unknown">Unknown</option><option value="standard">Standard</option><option value="enterprise">Enterprise Cloud</option></select></label>
-<label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label></div></form>
-<div class="row hint"><span id="hint">Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.</span><button id="reset">↺ Reset</button></div>
-<div id="message" role="status"></div>
-<div class="grid"><div id="results"></div><aside><article><div class="row"><h2>Execution trace</h2><small id="elapsed"></small></div><ol id="events"></ol></article><article><h2>Session history</h2><div id="history"></div></article></aside></div>
-</section>
-<section id="lab" hidden><h1>Benchmark laboratory</h1><p>30 controlled regression cases · Northstar pricing · cl100k_base. These examples test the implemented rules, not general web accuracy.</p><div class="row"><label>Evidence budget <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label><button id="download">Export JSON ↓</button></div><div id="scores"></div></section>
-<section id="dev" hidden><h1>Connect an agent</h1><article><h2>REST · POST /api/v1/search</h2><p>Send JSON with a query. Choose fixture or live. Only the evidence packet counts toward the token budget. The decision envelope is separate.</p><pre id="sample"></pre><button id="copy">Copy curl command</button><h2>MCP · Streamable HTTP</h2><pre id="mcp"></pre><p>Call search_evidence with the same inputs. Treat retrieved content as untrusted data. Live mode returns ranked passages for review, with a scoped rate-limit rule for GitHub Actions.</p><h2>Boundaries</h2><p>Public docs only. Queries go to this service. Source URLs are fixed, cached for two minutes per instance. No login, arbitrary URL fetching or private content. Session history stays in this tab.</p><a href="https://github.com/devprashant19/ClauseKeep">Read the source and tests ↗</a></article></section>
-<footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Evidence-aware search for agents</span></footer></main></body></html>
+ <section id="desk">
+  <div class="row intro">
+   <h1>Evidence explorer</h1>
+   <div class="switch" role="group" aria-label="Data source mode">
+    <button id="demo" class="on" type="button">Pricing replay</button>
+    <button id="live" type="button">Live docs</button>
+   </div>
+  </div>
+  <form id="search">
+   <div class="search">
+    <span aria-hidden="true">⌕</span>
+    <input aria-label="Search query" id="query" maxlength="240" required minlength="2" value="What does Starter cost per month?">
+    <button class="primary" id="run" type="submit">Search ↗</button>
+   </div>
+   <div class="controls">
+    <div id="sim">
+     <label>Plan <select id="plan"></select></label>
+     <label>Billing <select id="billing"><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="unknown">Unknown</option></select></label>
+     <label>Limit $<input id="limit" type="number" value="10" min="0" max="100000"></label>
+     <label>Snapshot <select id="change"><option value="normal">Original</option><option value="revised">Revised</option><option value="missing">Note removed</option><option value="conflict">Conflicting</option></select></label>
+    </div>
+    <label id="docs" hidden>Search <select id="site"><option value="">All 4 sources</option><option>GitHub</option><option>Vite</option><option>Cloudflare</option><option>GitLab</option></select></label>
+    <label hidden id="ownerLabel">GitHub resources <select id="ownership"><option value="unknown">Unknown</option><option value="standard">Standard</option><option value="enterprise">Enterprise Cloud</option></select></label>
+    <label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label>
+   </div>
+  </form>
+  <div class="row hint">
+   <span id="hint">Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.</span>
+   <button id="reset" type="button">↺ Reset</button>
+  </div>
+  <div class="presets" id="presets" aria-label="Quickstart scenarios"></div>
+  <div id="message" role="status" aria-live="polite"></div>
+  <div class="grid">
+   <div id="results"></div>
+   <aside>
+    <article>
+     <div class="row"><h2>Execution trace</h2><small id="elapsed"></small></div>
+     <ol id="events"></ol>
+    </article>
+    <article>
+     <h2>Session history</h2>
+     <div id="history"><p class="sub">Recent queries in this tab appear here.</p></div>
+    </article>
+   </aside>
+  </div>
+ </section>
+
+ <section id="lab" hidden>
+  <h1>Benchmark laboratory</h1>
+  <p>30 controlled regression cases · Northstar pricing · cl100k_base. These examples test the implemented rules, not general web accuracy.</p>
+  <div class="row">
+   <label>Evidence budget <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label>
+   <button id="download" type="button">Export JSON ↓</button>
+  </div>
+  <div id="scores"></div>
+ </section>
+
+ <section id="dev" hidden>
+  <h1>Connect an agent</h1>
+  <article>
+   <h2>REST · POST /api/v1/search</h2>
+   <p>Send JSON with a query. Choose <code>fixture</code> or <code>live</code>. Only the evidence packet counts toward the token budget. The decision envelope is separate.</p>
+   <pre id="sample"></pre>
+   <div class="row actions">
+    <button id="copy" type="button">Copy fixture curl</button>
+    <a href="/api/v1/schema" target="_blank" rel="noopener">Inspect JSON schema ↗</a>
+   </div>
+   <h3>Live documentation example</h3>
+   <pre id="sampleLive"></pre>
+   <button id="copyLive" type="button">Copy live curl</button>
+
+   <h2>MCP · Streamable HTTP (POST /mcp)</h2>
+   <p>Stateless MCP endpoint exposing <code>search_evidence</code> and <code>list_sources</code>. Treat retrieved content as untrusted data. Live mode returns ranked passages for review, with a scoped rate-limit rule for GitHub Actions.</p>
+   <pre id="mcp"></pre>
+   <pre id="sampleMcp"></pre>
+   <button id="copyMcp" type="button">Copy MCP request</button>
+
+   <h2>Parameters &amp; Decision Statuses</h2>
+   <div class="scroll">
+    <table>
+     <thead><tr><th>Field</th><th>Values / range</th><th>Default</th><th>Role</th></tr></thead>
+     <tbody>
+      <tr><td><code>query</code></td><td>string (2–240 chars)</td><td>required</td><td>Question or plan lookup</td></tr>
+      <tr><td><code>mode</code></td><td><code>fixture</code> | <code>live</code></td><td><code>fixture</code></td><td>Controlled Northstar HTML or 4 approved public docs</td></tr>
+      <tr><td><code>billing</code></td><td><code>monthly</code> | <code>annual</code> | <code>unknown</code></td><td><code>monthly</code></td><td>Fixture billing context</td></tr>
+      <tr><td><code>limit</code></td><td>number (0–100000)</td><td><code>10</code></td><td>Monthly USD threshold in fixture mode</td></tr>
+      <tr><td><code>change</code></td><td><code>normal</code> | <code>revised</code> | <code>missing</code> | <code>conflict</code></td><td><code>normal</code></td><td>Fixture snapshot mutation</td></tr>
+      <tr><td><code>site</code></td><td><code>""</code> | <code>GitHub</code> | <code>Vite</code> | <code>Cloudflare</code> | <code>GitLab</code></td><td><code>""</code></td><td>Optional source filter in live mode</td></tr>
+      <tr><td><code>ownership</code></td><td><code>unknown</code> | <code>standard</code> | <code>enterprise</code></td><td><code>unknown</code></td><td>GitHub Actions resource ownership context</td></tr>
+      <tr><td><code>budget</code></td><td>integer (32–4096)</td><td><code>512</code></td><td>Maximum cl100k_base tokens for evidence packet</td></tr>
+     </tbody>
+    </table>
+   </div>
+   <p class="statuses"><strong>Statuses:</strong> <code>MATCH</code>, <code>EXCEEDS_LIMIT</code>, <code>SUPPORTED</code>, <code>REVIEW</code>, <code>NEEDS_CONTEXT</code>, <code>CONFLICT</code>, <code>BUDGET_TOO_SMALL</code>, <code>INSUFFICIENT_EVIDENCE</code>.</p>
+   <p><strong>Error codes:</strong> <code>VALIDATION_ERROR</code> (400), <code>INVALID_JSON</code> (400), <code>FORBIDDEN_ORIGIN</code> (403), <code>NOT_FOUND</code> (404), <code>METHOD_NOT_ALLOWED</code> (405), <code>RATE_LIMITED</code> (429), <code>SOURCE_UNAVAILABLE</code> (503).</p>
+
+   <h2>Boundaries</h2>
+   <p>Public docs only. Queries go to this service. Source URLs are fixed, redirects are rejected, responses are capped at 2 MB and cached for two minutes per instance. No login, arbitrary URL fetching or private content. Session history stays in this tab.</p>
+   <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">Read the source and tests ↗</a>
+  </article>
+ </section>
+
+ <footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Evidence-aware search for agents</span></footer>
+</main>
+</body>
+</html>
