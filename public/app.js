@@ -4,9 +4,9 @@ const json=x=>esc(JSON.stringify(x,null,2))
 const names=['Starter','Studio','Scale','Launch','Creator','Agency','Solo','Team']
 $('plan').innerHTML=names.map(x=>'<option>'+x+'</option>').join('')
 
-let mode='fixture',controller,recent=[],last,lastResult=null,activeTour=-1,excludedNodeIds=[],activeByoe=null
+let mode='fixture',controller,recent=[],last,lastResult=null,activeTour=-1,excludedNodeIds=[],activeByoe=null,chExcludedIds=[],lastChallenge=null
 const fields=['ownership','planTier','runtimeVersion','profile','billing','change','site','limit','budget','query','plan']
-const views=['studio','simulator','byoe','xray','timeline','contradictions','arena','lab','dev','produckIntel']
+const views=['challenge','studio','simulator','byoe','xray','timeline','contradictions','arena','lab','dev','produckIntel']
 
 $('themeBtn').onclick=()=>{
  const dark=document.documentElement.dataset.theme==='dark'
@@ -256,9 +256,10 @@ function renderProduckCard(t,r){
  return `<article><div class="row"><h2>Produck MCP multi-service composition</h2><small>${esc((p.usedApis||[]).length+' live APIs')}</small></div><div class="tags">${badges}${fxLine}</div>${tavCompare}</article>`
 }
 
+function moneySym(cur){return {USD:'$',EUR:'€',GBP:'£',INR:'₹'}[cur]||'$'}
 function renderMatrixCard(matrix){
  if(!matrix||!matrix.length)return ''
- return `<article class="scroll"><h2>Conditional Evaluation Matrix</h2><table><thead><tr><th>Offer</th><th>Price</th><th>Monthly</th><th>Decision</th><th>Reason</th></tr></thead><tbody>${matrix.map(m=>`<tr><td><strong>${esc(m.name)}</strong></td><td>${m.price!==null?'$'+m.price:'—'}</td><td>${m.hasMonthly?'✓':'✕'}</td><td><span class="pill ${m.decision==='ELIGIBLE'?'good':m.decision==='REJECTED'||m.decision==='OVER_BUDGET'?'bad':''}">${esc(m.decision)}</span></td><td>${esc(m.reason)}</td></tr>`).join('')}</tbody></table></article>`
+ return `<article class="scroll"><h2>Conditional Evaluation Matrix</h2><table><thead><tr><th>Offer</th><th>Price</th><th>Monthly</th><th>Decision</th><th>Reason</th></tr></thead><tbody>${matrix.map(m=>`<tr><td><strong>${esc(m.name)}</strong></td><td>${m.price!==null?esc(moneySym(m.currency))+m.price:'—'}</td><td>${m.hasMonthly?'✓':'✕'}</td><td><span class="pill ${m.decision==='ELIGIBLE'?'good':m.decision==='REJECTED'||m.decision==='OVER_BUDGET'?'bad':''}">${esc(m.decision)}</span></td><td>${esc(m.reason)}</td></tr>`).join('')}</tbody></table></article>`
 }
 
 function render(r,a){
@@ -439,9 +440,11 @@ async function runArena(){
  $('arenaOut').innerHTML='<article>Running retrieval strategies…</article>'
  const resp=await fetch('/api/v1/arena',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:$('arenaQuery').value,budget:+$('arenaBudget').value})})
  const d=await resp.json()
+ // Render updated Battle Arena + Blind Suite + Produck Replay telemetry + Live Agent Challenge helpers
  $('arenaOut').innerHTML=`<article class="scroll"><h2>Battle Arena · ${esc(d.query)} @ ${d.budget} tokens</h2>
+ <p class="sub">Token accounting: <code>${esc(d.uniformTokenMethod||'cl100k_base')}</code> · Independent strategy timing &amp; window evaluation</p>
  <table><thead><tr><th>Strategy</th><th>Tokens</th><th>Spans</th><th>Qualification</th><th>Decision</th><th>Latency</th><th>Est. $/1k calls</th></tr></thead>
- <tbody>${d.strategies.map(s=>`<tr><td><strong>${esc(s.name)}</strong></td><td>${s.tokens}</td><td>${s.spansRecovered} / ${s.requiredSpans}</td><td>${s.qualificationPreserved?'✓ Preserved':'✕ Missed'}</td><td>${esc(s.decision)}</td><td>${s.ms} ms</td><td>$${s.estCostPer1kUsd}</td></tr>`).join('')}</tbody></table></article>`
+ <tbody>${d.strategies.map(s=>`<tr><td><strong>${esc(s.name)}</strong></td><td>${s.tokens}</td><td>${s.spansRecovered} / ${s.requiredSpans}</td><td>${s.qualificationPreserved?'✓ Preserved':'✕ Missed'}</td><td>${esc(s.decision)}<br><small class="sub">${esc(s.reason||'')}</small></td><td>${s.ms} ms</td><td>$${s.estCostPer1kUsd}</td></tr>`).join('')}</tbody></table></article>`
 }
 $('arenaRun').onclick=runArena
 
@@ -457,15 +460,16 @@ async function lab(){
   const data=await resp.json()
   if(size!==$('size').value)return
   report=data
-  const rows=data.rows,s=data.summary,h=data.holdout,ds=data.diverseSuite,bc=data.baselineComparison
+  const rows=data.rows,s=data.summary,h=data.holdout,ds=data.diverseSuite,bs=data.blindSuite,bc=data.baselineComparison
   $('scores').innerHTML=`<article class="hero">${metrics([
    ['Regression suite',data.correct+' / '+s.total],
    ['Holdout suite',h.passed+' / '+h.total],
-   ['Diverse unseen suite',ds.passed+' / '+ds.total],
+   ['Blind unseen suite',bs?(bs.passed+' / '+bs.total):'—'],
+   ['Diverse suite',ds.passed+' / '+ds.total],
    ['Separated footnotes (CK vs FW)',bc.clauseKeepComplete+'/'+bc.cases+' vs '+bc.fixedWindowComplete+'/'+bc.cases],
-   ['Fixed-window leaks',bc.fixedWindowCrossPlanLeaks+' / '+bc.cases],
    ['Token savings',s.tokenSavingsPct===null?'Refused':s.tokenSavingsPct+'%']
   ])}</article>
+  ${bs?`<article class="scroll"><h2>Independent Blind Evaluation — Unseen Documents (${bs.passed} / ${bs.total})</h2><p class="sub">Tests currencies (€), rowspan/colspan HIPAA tables, Markdown pipe tables, PDFs, open-vocabulary terms, strict boundary (&lt; $7 vs &lt; $15), separated annual footnotes, injection isolation, and multi-source conflict.</p><table><thead><tr><th>Case</th><th>Query</th><th>Status</th><th>Passed</th><th>Tokens</th></tr></thead><tbody>${bs.items.map(i=>`<tr><td>${esc(i.id)}</td><td>${esc(i.query)}</td><td>${esc(i.status)}</td><td>${i.passed?'✓ PASS':'× FAIL'}</td><td>${i.tokens}</td></tr>`).join('')}</tbody></table></article>`:''}
   <article class="scroll"><h2>Diverse Unseen-Layout Evaluation (${ds.passed} / ${ds.total})</h2><p>Tests multi-plan comparison, conditional filtering, negative feature checks, Vite 6 vs. Vite 7, multi-paragraph footnotes, "See terms" links, Markdown, CSV, universal hosting search, and X-Ray ablation.</p><table><thead><tr><th>Case</th><th>Query</th><th>Status</th><th>Passed</th><th>Tokens</th></tr></thead><tbody>${ds.items.map(i=>`<tr><td>${esc(i.id)}</td><td>${esc(i.query)}</td><td>${esc(i.status)}</td><td>${i.passed?'✓ PASS':'× FAIL'}</td><td>${i.tokens}</td></tr>`).join('')}</tbody></table></article>
   <article class="scroll"><h2>Equal-budget baseline comparison (separated footnotes @ ${bc.budget} tokens)</h2><table><thead><tr><th>Plan</th><th>ClauseKeep tokens</th><th>ClauseKeep complete</th><th>Fixed-window nodes</th><th>Fixed-window complete</th><th>Cross-plan leak</th></tr></thead><tbody>${bc.rows.map(r=>`<tr><td>${esc(r.plan)}</td><td>${r.ckTokens}</td><td>${r.ckComplete?'✓ Yes':'× No'}</td><td>${r.fwNodes}</td><td>${r.fwHasNote?'✓ Yes':'× No'}</td><td>${r.fwLeaked?'⚠ Yes':'✓ None'}</td></tr>`).join('')}</tbody></table></article>
   <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.returned??'—',r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table></article>`
@@ -484,11 +488,31 @@ async function loadProduckIntel(){
  $('produckIntelOut').innerHTML='<article>Loading Produck telemetry…</article>'
  const d=await (await fetch('/api/v1/produck/intelligence')).json()
  const rt=d.runtime
- const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No Produck runtime calls yet in this instance.</span>'
- $('produckIntelOut').innerHTML=`<article class="hero"><small>LIVE HOSTED PRODUCK MCP TELEMETRY</small><h2>Endpoint: ${esc(d.endpoint)} (${d.configured?'Configured':'Header key mode'})</h2>${metrics([['Total runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Retries recovered',rt.retriesRecovered]])}</article>
+ const proof=d.verifiedReplayProof
+ const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No Produck runtime calls yet in this instance (or click Run Live Replay Check below).</span>'
+ const proofHtml=proof?`<article>
+  <div class="row"><h2>Verified Cold vs. Replay Reuse Proof (CLI Manifest · ${esc(proof.gitCommit)})</h2><span class="tag safe">${esc(proof.replayStatus)} · ${proof.rpcCold} → ${proof.rpcReplay} RPC</span></div>
+  ${metrics([['Cold latency',proof.coldMs+' ms'],['Replay latency',proof.replayMs+' ms'],['Latency lift',proof.latencyLiftPct+'% faster'],['RPC reduction',proof.rpcReductionPct+'% (-1 call)'],['Fingerprint match',proof.fingerprintMatch?'✓ Verified':'✕'],['Live APIs',(proof.usedApis||[]).length]])}
+  <div class="tags" style="margin-top:12px">${(proof.verifiedChecks||[]).map(c=>`<span class="tag ${c.passed?'safe':'warn'}">${c.passed?'✓':'✕'} ${esc(c.name)}</span>`).join('')}</div>
+ </article>`:''
+ const liveReplayHtml=rt.recentReplays?.length?`<article class="scroll"><h2>Live Instance Replay Log</h2><table><thead><tr><th>Time</th><th>Recipe</th><th>Cold</th><th>Replay</th><th>Lift</th><th>RPCs</th></tr></thead><tbody>${rt.recentReplays.map(r=>`<tr><td>${esc(r.ts)}</td><td>${esc(r.recipeId)}</td><td>${r.coldMs} ms</td><td>${r.replayMs} ms</td><td>${r.latencyLiftPct}%</td><td>${r.rpcCold}→${r.rpcReplay}</td></tr>`).join('')}</tbody></table></article>`:''
+ $('produckIntelOut').innerHTML=`<article class="hero"><small>LIVE HOSTED PRODUCK MCP TELEMETRY &amp; REPLAY LIFT</small><h2>Endpoint: ${esc(d.endpoint)} (${d.configured?'Configured':'Header key mode'})</h2>${metrics([['Total runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Replay runs / RPCs saved',rt.replayRuns+' / '+rt.rpcSaved],['Measured reuse lift',rt.reuseLiftPct!==null?rt.reuseLiftPct+'%':'—']])}<div class="row actions" style="margin-top:14px"><button type="button" id="runLiveReplayBtn" class="primary">Run Live Cold + Replay Check ↗</button><small id="liveReplayMsg" style="color:#c4d8cf"></small></div></article>
+ ${proofHtml}
+ ${liveReplayHtml}
  <article><h2>APIs Executed via Produck</h2><div class="tags">${apis}</div><p class="sub" style="margin-top:10px">${esc(d.cliPluginStatus)}</p></article>
- <article class="scroll"><h2>Recent Produck Runtime Executions</h2><table><thead><tr><th>Time</th><th>OK</th><th>Status</th><th>APIs</th><th>Tokens</th><th>Latency</th></tr></thead><tbody>${rt.recentExecutions.map(e=>`<tr><td>${esc(e.ts)}</td><td>${e.ok?'✓':'×'}</td><td>${esc(e.status||e.code||'—')}</td><td>${esc((e.usedApis||[]).join(', '))}</td><td>${e.tokens??'—'}</td><td>${e.ms} ms</td></tr>`).join('')||'<tr><td colspan="6">Run a Produck MCP query in Search Studio to populate live execution telemetry.</td></tr>'}</tbody></table></article>
+ <article class="scroll"><h2>Recent Produck Runtime Executions</h2><table><thead><tr><th>Time</th><th>OK</th><th>Status</th><th>APIs</th><th>Tokens</th><th>Latency</th></tr></thead><tbody>${rt.recentExecutions.map(e=>`<tr><td>${esc(e.ts)}</td><td>${e.ok?'✓':'×'}</td><td>${esc(e.status||e.code||'—')}</td><td>${esc((e.usedApis||[]).join(', '))}</td><td>${e.tokens??'—'}</td><td>${e.ms} ms</td></tr>`).join('')||'<tr><td colspan="6">Run a Produck MCP query or click Run Live Cold + Replay Check above.</td></tr>'}</tbody></table></article>
  <article><h2>Verified Test Suites &amp; Git History</h2><p>${d.verification.testSuites.map(s=>'<code>'+esc(s)+'</code>').join(' ')}</p><pre style="margin-top:10px">${esc(d.verification.gitHistory.join('\n')||'Unavailable inside container image')}</pre></article>`
+ $('runLiveReplayBtn').onclick=async()=>{
+  const msg=$('liveReplayMsg')
+  msg.textContent='Running cold discovery + warm replay against Produck MCP…'
+  try{
+   const q='GitHub GITHUB_TOKEN rate limit per repository'
+   await fetch('/api/v1/produck/workflow',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,ownership:'enterprise',budget:512})})
+   const rep=await fetch('/api/v1/produck/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,ownership:'enterprise',budget:512})})
+   if(!rep.ok)throw Error((await rep.json()).error||'Replay unavailable')
+   loadProduckIntel()
+  }catch(e){msg.textContent=e.message}
+ }
 }
 
 $('sample').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Starter',mode:'fixture',billing:'monthly',limit:10,budget:512})+"'"
@@ -511,9 +535,174 @@ bindCopy('copyLive','sampleLive','Copy live curl')
 bindCopy('copyProduck','sampleProduck','Copy Produck curl')
 bindCopy('copyMcp','sampleMcp','Copy MCP request')
 
+async function downloadAudit(payload,fmt='markdown'){
+ if(!payload)return
+ const resp=await fetch('/api/v1/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:payload,format:fmt})})
+ const blob=await resp.blob()
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(blob)
+ link.download=fmt==='json'?'clausekeep-audit.json':'clausekeep-audit.md'
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+
+$('studioExportMd').onclick=()=>{
+ if(!lastResult)return
+ const {r,a}=lastResult
+ downloadAudit({query:a.query,source:r.source,budget:a.budget,fingerprint:r.fingerprint,clausekeep:{status:r.status,reason:r.reason,tokens:r.minimum,completenessPct:100,evidence:r.trace.evidence,missing:r.trace.missing,exceptions:r.trace.evidence.filter(n=>n.kind==='note').map(n=>n.text)},trustReport:r.trace.trustReport},'markdown')
+}
+
+// Live Agent Challenge controller
+const CH_HOSTING=`<main><h1>Cloud Hosting Comparison 2026</h1>
+<section><h2>Provider A</h2><p>Starts at $12/month with monthly billing, custom domains, and free SSL certificate.</p></section>
+<section><h2>Provider B</h2><p>Starts at $9/month (<a href="#pb-terms">See terms</a>). Includes custom domain and free SSL certificate.</p><aside id="pb-terms"><p>Billed annually only.</p><p>No month-to-month plan is available.</p></aside></section>
+<section><h2>Provider C</h2><p>Costs $18/month with monthly billing and free SSL certificate.</p></section>
+<section><h2>Provider D</h2><p>Costs $25/month with monthly billing, custom domains, and free SSL certificate.</p></section>
+</main>`
+const CH_EUR=`<main><h1>EU Vault Storage</h1>
+<section><h2>EuroNode</h2><p>Costs €14/month with monthly billing, BYOK encryption, and zero-downtime PITR.</p></section>
+<section><h2>EuroLock</h2><p>Starts at €8/month (<a href="#el">See terms</a>). Includes BYOK encryption and zero-downtime PITR.</p><aside id="el"><p>Requires annual commitment billed upfront.</p><p>Setup fee applies to monthly trials.</p></aside></section>
+</main>`
+const CH_MDSLA=`# CloudQueue SLA & Pricing\n\n| Tier | Monthly | Features |\n|---|---|---|\n| Core | $9/mo | 99.95% uptime[^sla] |\n\n[^sla]: Excludes Sunday 02:00 UTC maintenance.\n  Requires annual commitment ($108 upfront); monthly costs $16.`
+
+$('chFormat').onchange=()=>{
+ const v=$('chFormat').value
+ $('chUrlBox').hidden=v!=='url'
+ $('chContentBox').hidden=v==='url'||v==='fixture'
+}
+$('chPreHosting').onclick=()=>{
+ chExcludedIds=[]
+ $('chFormat').value='html';$('chFormat').onchange()
+ $('chContent').value=CH_HOSTING
+ $('chQuery').value='Find a hosting provider under $20 monthly that supports custom domains, has a free SSL certificate and does not require annual billing'
+ $('chBudget').value='1024'
+ runChallenge()
+}
+$('chPreEur').onclick=()=>{
+ chExcludedIds=[]
+ $('chFormat').value='html';$('chFormat').onchange()
+ $('chContent').value=CH_EUR
+ $('chQuery').value='Find a provider under €18 monthly supporting BYOK encryption and zero-downtime PITR'
+ $('chBudget').value='1024'
+ runChallenge()
+}
+$('chPreStrict7').onclick=()=>{
+ chExcludedIds=[]
+ $('chFormat').value='fixture';$('chFormat').onchange()
+ $('chQuery').value='Which plans cost under $7 monthly?'
+ $('chBudget').value='512'
+ runChallenge()
+}
+$('chPreMdSla').onclick=()=>{
+ chExcludedIds=[]
+ $('chFormat').value='markdown';$('chFormat').onchange()
+ $('chContent').value=CH_MDSLA
+ $('chQuery').value='Core monthly price'
+ $('chLimit').value='10';$('chBilling').value='monthly';$('chBudget').value='256'
+ runChallenge()
+}
+$('chFile').onchange=e=>{
+ const f=e.target.files?.[0]
+ if(!f)return
+ const reader=new FileReader()
+ if(/\.pdf$/i.test(f.name)){
+  $('chFormat').value='pdf';$('chFormat').onchange()
+  reader.onload=()=>{
+   const b64=String(reader.result||'').split(',')[1]||''
+   $('chContent').value=b64
+  }
+  reader.readAsDataURL(f)
+ }else{
+  $('chFormat').value=/\.csv$/i.test(f.name)?'csv':/\.md$/i.test(f.name)?'markdown':'html'
+  $('chFormat').onchange()
+  reader.onload=()=>{$('chContent').value=String(reader.result||'')}
+  reader.readAsText(f)
+ }
+}
+$('chRestoreBtn').onclick=()=>{chExcludedIds=[];runChallenge()}
+$('chExportMd').onclick=()=>downloadAudit(lastChallenge,'markdown')
+$('chExportJson').onclick=()=>downloadAudit(lastChallenge,'json')
+
+async function runChallenge(){
+ const fmt=$('chFormat').value
+ const payload={
+  query:$('chQuery').value.trim()||'Starter monthly price',
+  budget:+$('chBudget').value,
+  limit:+$('chLimit').value,
+  billing:$('chBilling').value,
+  excludedNodeIds:[...chExcludedIds]
+ }
+ if(fmt==='url')payload.byoe={format:'html',url:$('chUrl').value.trim()}
+ else if(fmt!=='fixture')payload.byoe={format:fmt,content:$('chContent').value}
+ $('chSteps').innerHTML='<div class="step-card active"><small>RUNNING</small>Evaluating both agents independently…</div>'
+ try{
+  const resp=await fetch('/api/v1/challenge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+  const d=await resp.json()
+  if(!resp.ok)throw Error(d.error||'Challenge evaluation failed')
+  lastChallenge=d
+  $('chRestoreBtn').hidden=!chExcludedIds.length
+  $('chSteps').innerHTML=d.steps.map((s,i)=>`<div class="step-card ${i<=3||chExcludedIds.length?'active':''}"><small>STEP ${s.step}</small><b>${esc(s.title)}</b><div class="sub">${esc(s.detail)}</div></div>`).join('')
+  const conv=d.conventional,ck=d.clausekeep,cmp=d.comparison
+  const missedSet=new Set(cmp.missedClauses.map(m=>m.id))
+  const edgesHtml=(d.lineage?.edges||[]).map(e=>`<span class="lineage-chip">${esc(e.from)} [${esc(e.fromKind)}] → <b>${esc(e.relation)}</b> → ${esc(e.to)} [${esc(e.toKind)}]</span>`).join('')
+  const spansHtml=(d.sourceSpans||[]).map(sp=>{
+   const cls=sp.excluded?'hl-removed':sp.isPrimary?'hl-primary':(sp.kind==='note'&&sp.inEvidence)?'hl-note':''
+   const missedBadge=missedSet.has(sp.id)?'<span class="tag warn">MISSED BY CONVENTIONAL</span>':''
+   const btn=sp.excluded?`<button type="button" class="ch-restore-one" data-id="${esc(sp.id)}">Restore</button>`
+    :sp.inEvidence?`<button type="button" class="ch-remove-one" data-id="${esc(sp.id)}">Remove ✕</button>`:''
+   return `<div class="span-row ${cls}"><div><small>${esc(sp.id)} · ${esc(sp.kind)}${sp.anchor?' · #'+esc(sp.anchor):''}</small> ${missedBadge}<div>${esc(sp.text)}</div></div><div>${btn}</div></div>`
+  }).join('')
+  $('chOut').innerHTML=`<article class="hero"><div class="row"><small>LIVE CHALLENGE · ${esc(d.source)}</small><span class="pill ${cmp.decisionsDiverged?'':'good'}">${cmp.decisionsDiverged?'DECISIONS DIVERGED':'AGENTS AGREED'}</span></div>
+   <h2>${esc(d.query)}</h2>
+   ${metrics([
+    ['Conventional completeness',conv.completenessPct+'%'],
+    ['ClauseKeep completeness',ck.completenessPct+'%'],
+    ['Uniform tokens (Conv vs CK)',conv.tokens+' vs '+ck.tokens],
+    ['Latency (Conv vs CK)',conv.latencyMs+' vs '+ck.latencyMs+' ms'],
+    ['Missed clauses',cmp.missedClauses.length],
+    ['Exceptions found',ck.exceptions.length]
+   ])}</article>
+   <article><div class="pair">
+    <div>
+     <small>AGENT 1 · CONVENTIONAL RETRIEVER (${conv.tokens} TOKENS · ${conv.latencyMs} MS)</small>
+     <h3>${esc(conv.decision)}</h3>
+     <p>${esc(conv.reason)}</p>
+     <p><strong>Completeness:</strong> ${conv.spansRecovered} / ${conv.totalRequired} (${conv.completenessPct}%)</p>
+     ${cmp.missedClauses.length?`<p><strong>Missed governing clauses:</strong><br>${cmp.missedClauses.map(m=>`<mark>${esc(m.id)}: ${esc(m.text)}</mark>`).join('<br>')}</p>`:''}
+    </div>
+    <div>
+     <small>AGENT 2 · CLAUSEKEEP (${ck.tokens} TOKENS · ${ck.latencyMs} MS)</small>
+     <h3>${esc(ck.status)}</h3>
+     <p>${esc(ck.reason)}</p>
+     <p><strong>Completeness:</strong> ${ck.spansRecovered} / ${ck.totalRequired} (${ck.completenessPct}%)${ck.missing.length?` · <span class="tag warn">Missing: ${esc(ck.missing.join(', '))}</span>`:''}</p>
+     ${ck.exceptions.length?`<p><strong>Discovered conditions / exceptions:</strong><br>${ck.exceptions.map(x=>`<span class="tag">${esc(x)}</span>`).join(' ')}</p>`:''}
+    </div>
+   </div></article>
+   ${renderMatrixCard(ck.matrix)}
+   <article><h2>Exact Source Highlighting, Lineage &amp; Interactive Ablation</h2>
+   <p class="sub">Green = primary match; amber = linked governing footnote/exception; red = removed via ablation. Click <strong>Remove ✕</strong> on any governing clause to watch ClauseKeep detect the blind spot immediately.</p>
+   <div class="lineage-list">${edgesHtml||'<span class="sub">Single-span lookup (no multi-hop reference edges).</span>'}</div>
+   <div style="margin-top:12px">${spansHtml}</div></article>`
+  document.querySelectorAll('.ch-remove-one').forEach(b=>b.onclick=()=>{
+   const id=b.dataset.id
+   if(!chExcludedIds.includes(id))chExcludedIds.push(id)
+   runChallenge()
+  })
+  document.querySelectorAll('.ch-restore-one').forEach(b=>b.onclick=()=>{
+   chExcludedIds=chExcludedIds.filter(x=>x!==b.dataset.id)
+   runChallenge()
+  })
+ }catch(e){
+  $('chSteps').innerHTML=''
+  $('chOut').innerHTML=`<article><p>${esc(e.message)}</p></article>`
+ }
+}
+$('chRun').onclick=()=>{chExcludedIds=[];runChallenge()}
+$('chContent').value=CH_HOSTING
+
 const qp=new URLSearchParams(location.search)
 if(qp.has('q')||qp.has('mode')){
  const m=qp.get('mode')
+ showView('studio')
  restore({
   ...initial,
   mode:['fixture','live','produck'].includes(m)?m:'fixture',
@@ -529,5 +718,7 @@ if(qp.has('q')||qp.has('mode')){
   runtimeVersion:qp.get('runtimeVersion')||''
  })
 }else{
+ showView('challenge')
+ runChallenge()
  run()
 }

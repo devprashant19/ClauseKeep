@@ -22,8 +22,12 @@
 <div class="wrap shell">
  <aside class="sidebar" aria-label="Primary navigation">
   <div class="nav-group">
+   <small>CENTERPIECE</small>
+   <button data-view="challenge" class="on" type="button">⚡ Live Agent Challenge</button>
+  </div>
+  <div class="nav-group">
    <small>EXPLORE</small>
-   <button data-view="studio" class="on" type="button">Search Studio</button>
+   <button data-view="studio" type="button">Search Studio</button>
    <button data-view="simulator" type="button">Decision Simulator</button>
    <button data-view="byoe" type="button">Bring Your Own Evidence</button>
    <button data-view="xray" type="button">Evidence X-Ray</button>
@@ -43,7 +47,60 @@
  </aside>
 
  <main class="main-pane">
-  <section id="studioView">
+  <section id="challengeView">
+   <div class="row intro">
+    <div>
+     <h1>Live Agent Challenge</h1>
+     <p class="sub">Upload or paste any unfamiliar document, ask a conditional question, and watch Conventional Retrieval vs. ClauseKeep compete side-by-side with live evidence ablation.</p>
+    </div>
+    <span class="tag safe">Independent baseline · Uniform cl100k_base</span>
+   </div>
+   <article>
+    <div class="presets" id="chPresets">
+     <button type="button" id="chPreHosting">Blind 1: Hosting (&lt; $20, SSL, No Annual)</button>
+     <button type="button" id="chPreEur">Blind 2: EUR + Open Terms (&lt; €18, BYOK)</button>
+     <button type="button" id="chPreStrict7">Blind 3: Strict Boundary (&lt; $7 monthly)</button>
+     <button type="button" id="chPreMdSla">Blind 4: Markdown Pipe SLA + [^fn]</button>
+    </div>
+    <div class="byoe-grid">
+     <label>Source / Format
+      <select id="chFormat">
+       <option value="html">Unseen HTML</option>
+       <option value="markdown">Markdown (tables &amp; [^fn])</option>
+       <option value="csv">CSV Table</option>
+       <option value="pdf">PDF File (text layer)</option>
+       <option value="url">Public HTTPS URL</option>
+       <option value="fixture">Northstar Separated Replay</option>
+      </select>
+     </label>
+     <label>Question / constraints
+      <input id="chQuery" type="text" maxlength="240" value="Find a hosting provider under $20 monthly that supports custom domains, has a free SSL certificate and does not require annual billing">
+     </label>
+    </div>
+    <div class="row actions">
+     <label>Upload file (.html, .md, .csv, .txt, .pdf) <input id="chFile" type="file" accept=".html,.htm,.md,.csv,.txt,.pdf"></label>
+     <label>Budget <select id="chBudget"><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
+     <label>Limit $<input id="chLimit" type="number" value="10" min="0" max="100000"></label>
+     <label>Billing <select id="chBilling"><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
+    </div>
+    <div id="chUrlBox" hidden>
+     <label>Public HTTPS URL <input id="chUrl" type="url" placeholder="https://example.org/pricing"></label>
+    </div>
+    <div id="chContentBox">
+     <label>Unfamiliar document content <textarea id="chContent" rows="7" placeholder="Paste HTML, Markdown, CSV, or upload a file above..."></textarea></label>
+    </div>
+    <div class="row actions">
+     <button id="chRun" class="primary" type="button">Run Live Agent Challenge ↗</button>
+     <button id="chRestoreBtn" type="button" hidden>↺ Restore All Removed Evidence</button>
+     <button id="chExportMd" type="button">Audit Report (.md) ↓</button>
+     <button id="chExportJson" type="button">Audit Data (.json) ↓</button>
+    </div>
+   </article>
+   <div id="chSteps" class="steps-strip"></div>
+   <div id="chOut"></div>
+  </section>
+
+  <section id="studioView" hidden>
    <div class="row intro">
     <div>
      <h1>Search Studio</h1>
@@ -86,7 +143,7 @@
 
    <div class="row hint">
     <span id="hint">Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.</span>
-    <span class="row"><button id="shareBtn" type="button">Copy link</button><button id="reset" type="button">↺ Reset</button></span>
+    <span class="row"><button id="shareBtn" type="button">Copy link</button><button id="studioExportMd" type="button">Audit .md ↓</button><button id="reset" type="button">↺ Reset</button></span>
    </div>
    <div class="presets" id="presets" aria-label="Quickstart scenarios"></div>
    <div id="message" role="status" aria-live="polite"></div>
@@ -231,7 +288,7 @@
     <pre id="sampleMcp"></pre>
     <button id="copyMcp" type="button">Copy MCP request</button>
     <h2>Endpoints &amp; Statuses</h2>
-    <p><strong>Routes:</strong> <code>/health</code>, <code>/ready</code>, <code>/api/v1/schema</code>, <code>/api/v1/search</code>, <code>/api/v1/search/stream</code>, <code>/api/v1/arena</code>, <code>/api/v1/contradictions</code>, <code>/api/v1/time-machine</code>, <code>/api/v1/benchmark</code>, <code>/api/v1/produck/status</code>, <code>/api/v1/produck/intelligence</code>, <code>/mcp</code>.</p>
+    <p><strong>Routes:</strong> <code>/health</code>, <code>/ready</code>, <code>/api/v1/schema</code>, <code>/api/v1/search</code>, <code>/api/v1/search/stream</code>, <code>/api/v1/challenge</code>, <code>/api/v1/report</code>, <code>/api/v1/arena</code>, <code>/api/v1/contradictions</code>, <code>/api/v1/time-machine</code>, <code>/api/v1/benchmark</code>, <code>/api/v1/produck/status</code>, <code>/api/v1/produck/replay</code>, <code>/api/v1/produck/intelligence</code>, <code>/mcp</code>.</p>
     <p><strong>Statuses:</strong> <code>MATCH</code>, <code>EXCEEDS_LIMIT</code>, <code>SUPPORTED</code>, <code>UNSUPPORTED</code>, <code>REVIEW</code>, <code>NEEDS_CONTEXT</code>, <code>CONFLICT</code>, <code>BUDGET_TOO_SMALL</code>, <code>INSUFFICIENT_EVIDENCE</code>.</p>
    </article>
   </section>

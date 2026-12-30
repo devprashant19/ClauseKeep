@@ -39,15 +39,15 @@ Use `GET /api/v1/produck/status` to see availability. The production secret is s
 
 ## Architecture
 
-- [indexer.js](indexer.js): `parse5` DOM walker extracting headings, paragraphs, list items, blockquotes, definition lists (`<dl>/<dt>/<dd>`), tables (column headers, `<td>` row-key binding, `colspan` alignment), multi-paragraph `<aside>` notes, and semantic `#anchor` links (`*`, `[fn]`, `See terms`, `aria-describedby`); cycle-safe transitive closure with X-Ray span exclusion (`expand()`); role-weighted BM25 ranking (`rank()`).
-- [constraints.js](constraints.js): Natural-language query interpretation (`compare`, `filter`, `feature_check`, `version_check`, `lookup`), arbitrary unseen-document offer extraction, and conditional evaluation (`ELIGIBLE`, `REJECTED`, `OVER_BUDGET`, `NEEDS_EVIDENCE`).
+- [indexer.js](indexer.js): `parse5` DOM walker extracting headings, paragraphs, list items, blockquotes, definition lists (`<dl>/<dt>/<dd>`), complex tables (`rowspan`, multi-level `colspan`, `<td>` row-key binding, cell-inline footnotes), multi-paragraph `<aside>` notes, semantic `#anchor` links (`*`, `[fn]`, `See terms`, `aria-describedby`), and explicit evidence lineage graphs (`buildLineage()`); cycle-safe transitive closure with X-Ray span exclusion (`expand()`); role-weighted BM25 ranking (`rank()`).
+- [constraints.js](constraints.js): Natural-language query interpretation with strict vs. inclusive price boundaries (`<`, `<=`, `>`, `>=`), multi-currency parsing (`USD`, `EUR`, `GBP`, `INR`), open-vocabulary dynamic term matching, and contractual exception extraction (`ELIGIBLE`, `REJECTED`, `OVER_BUDGET`, `NEEDS_EVIDENCE`).
 - [contradictions.js](contradictions.js): Multi-source contradiction analyzer (source precedence, compatible billing periods vs. direct conflicts, outdated promos, unverified external claims) and quantitative Agent Trust Report builder.
-- [engine.js](engine.js): `cl100k_base` token metering (`js-tiktoken`), login-wall/empty-shell detection (`isInaccessiblePage()`), dependency completeness checks, Vite 6 vs. Vite 7 & Cloudflare Workers & GitHub scoped rules, and Standard Retrieval vs. ClauseKeep Decision Simulator comparison.
-- [live.js](live.js): Allowlisted live retrieval (`GitHub`, `Vite 6`, `Vite 7`, `Cloudflare`, `GitLab`) plus SSRF-guarded Bring Your Own Evidence (`HTML`, `Markdown`, `CSV`, public `HTTPS` URL).
-- [produck.js](produck.js): Produck MCP client (`https://agentic.tryproduck.com/mcp`) running `search({ code })` + `execute({ code })` across `Tavily`, `Exa`, `Firecrawl`, `Frankfurter`, and `OSV` with sanitized runtime telemetry.
-- [bench.js](bench.js): **30-case controlled regression suite**, **10-case curated checks**, **12-case diverse unseen-layout suite**, **equal-budget fixed-window baseline**, and **Search Battle Arena**.
-- [server.js](server.js): Express 5 REST + NDJSON streaming API, stateless Streamable HTTP MCP server (`/mcp`), Decision Simulator, BYOE, X-Ray ablation, Time Machine, Contradictions, Battle Arena, and Produck Intelligence endpoints.
-- [public/](public/): Zero-build sidebar workspace (`Search Studio`, `Decision Simulator`, `Bring Your Own Evidence`, `Evidence X-Ray`, `Time Machine`, `Contradictions`, `Search Arena`, `Benchmarks`, `API & MCP`, `Produck Intelligence`) with light/dark theme toggle.
+- [engine.js](engine.js): `cl100k_base` token metering (`js-tiktoken`), login-wall/empty-shell detection (`isInaccessiblePage()`), dependency completeness checks, Vite 6 vs. Vite 7 & Cloudflare Workers & GitHub scoped rules, exact source span mapping, and Standard Retrieval vs. ClauseKeep Decision Simulator comparison.
+- [live.js](live.js): Allowlisted live retrieval (`GitHub`, `Vite 6`, `Vite 7`, `Cloudflare`, `GitLab`) plus SSRF-guarded Bring Your Own Evidence (`HTML`, `Markdown` tables & footnotes, `CSV`, pure-JS `PDF` text extraction, public `HTTPS` URL).
+- [produck.js](produck.js): Produck MCP client (`https://agentic.tryproduck.com/mcp`) running `search({ code })` + `execute({ code })` across `Tavily`, `Exa`, `Firecrawl`, `Frankfurter`, and `OSV` plus verified cold-vs-replay workflow execution (`runProduckReplay()`).
+- [bench.js](bench.js): **30-case controlled regression suite**, **10-case curated checks**, **12-case diverse unseen-layout suite**, **10-case blind unseen evaluation suite**, **equal-budget fixed-window baseline**, **uniform-tokenizer Search Battle Arena**, **Live Agent Challenge** dual-agent comparator (`runAgentChallenge()`), and **Markdown/JSON audit reports** (`buildAuditMarkdown()`).
+- [server.js](server.js): Express 5 REST + NDJSON streaming API, stateless Streamable HTTP MCP server (`/mcp`), Live Agent Challenge (`/api/v1/challenge`), Audit Report export (`/api/v1/report`), Decision Simulator, BYOE, X-Ray ablation, Time Machine, Contradictions, Battle Arena, and Produck Intelligence & Replay endpoints.
+- [public/](public/): Zero-build sidebar workspace anchored by the interactive **Live Agent Challenge** centerpiece (`Search Studio`, `Decision Simulator`, `Bring Your Own Evidence`, `Evidence X-Ray`, `Time Machine`, `Contradictions`, `Search Arena`, `Benchmarks`, `API & MCP`, `Produck Intelligence`) with light/dark theme toggle.
 - [.github/workflows/ci.yml](.github/workflows/ci.yml): Automated CI running syntax checks (`npm run check`), `npm test`, and `npm audit --omit=dev`.
 
 ## Quick Start (Local)
@@ -73,13 +73,16 @@ Open `http://localhost:8080`.
 | `GET` | `/api/v1/schema` | Machine-readable JSON Schema, statuses, and allowlisted sources |
 | `GET` | `/api/v1/produck/status` | Produck MCP endpoint & server-key configuration status |
 | `GET` | `/api/v1/produck/intelligence` | Live Produck runtime telemetry & verified test/commit metadata |
-| `GET` | `/api/v1/benchmark?budget=256` | Regression, curated, diverse unseen-layout, and baseline benchmarks |
+| `GET` | `/api/v1/benchmark?budget=256` | Regression, curated, diverse unseen-layout, blind unseen, and baseline benchmarks |
 | `POST` | `/api/v1/search` | Compact agent decision + evidence packet (`fixture`, `live`, `produck`, `byoe`) |
 | `POST` | `/api/v1/search/stream` | NDJSON stream of trace events + final result |
-| `POST` | `/api/v1/arena` | Head-to-head Search Battle Arena across retrieval strategies |
+| `POST` | `/api/v1/challenge` | Independent dual-agent Live Agent Challenge + source spans + ablation |
+| `POST` | `/api/v1/report` | Downloadable Markdown or JSON evidence audit report |
+| `POST` | `/api/v1/arena` | Uniform-tokenizer Search Battle Arena across retrieval strategies |
 | `POST` | `/api/v1/contradictions` | Multi-source contradiction & precedence analyzer |
 | `POST` | `/api/v1/time-machine` | Snapshot timeline & prior fingerprint validator |
 | `POST` | `/api/v1/produck/workflow` | Multi-service Produck MCP `search()` + `execute()` evidence workflow |
+| `POST` | `/api/v1/produck/replay` | Reuses discovered Produck recipe (`execute()` only) & logs reuse lift |
 | `POST` | `/mcp` | Stateless Streamable HTTP MCP server (`search_evidence`, `list_sources`) |
 
 ### Decision Statuses
@@ -104,9 +107,10 @@ curl -X POST http://localhost:8080/api/v1/produck/workflow \
 
 ## Verification
 
-- `npm run check` and `npm test`: **32 / 32 tests passing** across `constraints.test.js`, `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
+- `npm run check` and `npm test`: **35 / 35 tests passing** across `constraints.test.js`, `indexer.test.js`, `engine.test.js`, `scope.test.js`, `bench.test.js`, `produck.test.js`, `server.test.js`, and `mcp.test.js`.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
-- Controlled benchmark @ `budget=256`: **30 / 30** regression, **10 / 10** curated checks, **12 / 12** diverse unseen-layout checks, **8 / 8** separated-footnote completeness with **0** observed cross-plan leaks (vs. **0 / 8** complete and **7 / 8** cross-plan leaks for an equal-budget fixed window).
+- Controlled benchmark @ `budget=256`: **30 / 30** regression, **10 / 10** curated checks, **12 / 12** diverse unseen-layout checks, **10 / 10** blind unseen checks, **8 / 8** separated-footnote completeness with **0** observed cross-plan leaks (vs. **0 / 8** complete and **7 / 8** cross-plan leaks for an equal-budget fixed window).
+- Verified Produck MCP cold-vs-replay (`produck-verified-replay.json`): `10078 ms` (`2` RPCs) -> `6281 ms` (`1` RPC, **50% fewer RPCs**, **38% latency lift**) across `Tavily`, `Exa`, `Firecrawl`, and `Frankfurter` with matching SHA-256 evidence fingerprint and `SUPPORTED` decision parity.
 
 ## Interpretation
 

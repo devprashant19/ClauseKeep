@@ -111,6 +111,16 @@ article,.card{padding:20px;margin-bottom:16px;overflow-wrap:anywhere}
 .trust-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .trust-item{padding:8px;border-radius:8px;background:var(--surface-alt);border:1px solid var(--line)}
 .trust-item small{display:block;font-size:11px}
+.steps-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.step-card{padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);transition:.2s}
+.step-card.active{border-color:var(--green);background:var(--pill-bg)}
+.step-card small{display:block;font-weight:700;color:var(--green)}
+.span-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-top:8px;background:var(--surface-alt)}
+.span-row.hl-primary{border-left:4px solid #0c9268;background:var(--pill-bg)}
+.span-row.hl-note{border-left:4px solid #d49017;background:#fff8e6;color:#172720}
+.span-row.hl-removed{opacity:.55;border-style:dashed;border-color:#c93b28}
+.lineage-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.lineage-chip{font:12px/1.4 ui-monospace,Consolas,monospace;padding:5px 9px;border-radius:8px;background:var(--surface-alt);border:1px solid var(--line)}
 ol{padding:0;list-style:none;margin-bottom:0}
 li{position:relative;padding:0 0 15px 28px;border-left:1px solid #c7dfd3;margin-left:10px}
 li:last-child{border:0;padding-bottom:0}
@@ -128,6 +138,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:1050px){
  .shell{grid-template-columns:minmax(0,1fr)}
+ .steps-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
  .sidebar{position:static;display:flex;flex-wrap:wrap;gap:12px}
  .nav-group{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
  .nav-group small{margin:0 6px 0 0}
@@ -138,7 +149,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;flex-wrap:wrap}
  .subhead{display:none}
  .intro{align-items:start;flex-direction:column}
  .switch{max-width:100%;flex-wrap:wrap}
- .pair,.byoe-grid,.timeline-bar{grid-template-columns:minmax(0,1fr)}
+ .pair,.byoe-grid,.timeline-bar,.steps-strip{grid-template-columns:minmax(0,1fr)}
  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .search input{font-size:15px;flex:1;min-width:0;width:auto}
  .search{gap:6px;padding:10px}
