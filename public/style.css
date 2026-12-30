@@ -56,6 +56,7 @@ output{color:var(--green);font-weight:bold}
 .tag.warn{background:#ffe5de;color:#932515}
 mark{background:#fff3bf;padding:1px 4px;border-radius:4px;color:#172720}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:18px}
+.grid>div,.grid>aside{min-width:0}
 article,.card{padding:21px;margin-bottom:16px;overflow-wrap:anywhere}
 #message:not(:empty){padding:12px;background:#fff1d5;margin-bottom:12px;border-radius:8px}
 .hero{background:radial-gradient(circle at 95% 20%,#245444,transparent 55%),#10251f;color:#fff;position:relative}
@@ -102,7 +103,7 @@ pre{overflow:auto;color:#baf8da;background:#142b23;border-radius:10px;padding:16
 table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;white-space:nowrap}
 td,th{padding:9px;border-bottom:1px solid var(--line)}
 .scroll{overflow:auto}
-footer{border-top:1px solid var(--line);padding:20px 0}
+footer{border-top:1px solid var(--line);padding:20px 0;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:950px){
  .grid{grid-template-columns:minmax(0,1fr)}
@@ -113,18 +114,21 @@ footer{border-top:1px solid var(--line);padding:20px 0}
  nav{order:3;width:100%;gap:0}
  nav button{padding:8px;font-size:13px}
  .intro{align-items:start;flex-direction:column}
+ .switch{max-width:100%;flex-wrap:wrap}
  .pair{grid-template-columns:minmax(0,1fr)}
- .search input{font-size:15px;width:100%;min-width:0}
+ .search input{font-size:15px;flex:1;min-width:0;width:auto}
  .search{gap:6px;padding:10px}
  .search span{display:none}
  .primary{padding:10px 14px;flex-shrink:0}
  .graph{display:block}
  .graph>div{width:100%}
  .graph>div+div .node:before{display:none}
- article,.card{padding:15px}
+ article,.card,form{padding:15px;max-width:100%}
+ form{padding:0}
  .row{flex-wrap:wrap;gap:8px}
  .hint>span{min-width:0;max-width:100%}
  .tour button,.presets button{max-width:100%;white-space:normal;text-align:left}
+ .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .metrics b{font-size:17px}
  .controls,#sim{gap:8px;justify-content:flex-start}
  .bar a{font-size:12px}
