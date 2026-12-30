@@ -95,7 +95,7 @@ app.get('/api/v1/schema',(_,res)=>res.json({
  inputSchema:z.toJSONSchema(schema),
  statuses:STATUSES,
  sources:sourcesList,
- produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(serverKey())},
+ produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(serverKey()||demoKey()),sharedPresets:demoKey()?presets:[]},
  endpoints:[
   {method:'GET',path:'/health'},
   {method:'GET',path:'/ready'},
@@ -110,7 +110,7 @@ app.get('/api/v1/schema',(_,res)=>res.json({
 }))
 
 app.get('/api/v1/produck/status',(_,res)=>res.json({
- configured:Boolean(serverKey()),
+ configured:Boolean(serverKey()||demoKey()),sharedPresets:demoKey()?presets:[],
  endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,
  acceptsHeaderKey:true
 }))
@@ -135,35 +135,45 @@ function resolveProduckToken(headers={}){
  return (typeof raw==='string'&&raw.trim())||serverKey()||''
 }
 
-async function executeSearch(parsed,headers,emit){
- if(parsed.mode==='produck'){
-  return runProduckWorkflow({
-   query:parsed.query,
-   token:resolveProduckToken(headers),
-   budget:parsed.budget,
-   ownership:parsed.ownership,
-   planTier:parsed.planTier,
-   runtimeVersion:parsed.runtimeVersion
-  },emit)
+const presets=['GitHub GITHUB_TOKEN rate limit per repository','Cloudflare Workers Paid plan USD pricing']
+const demoKey=()=>process.env.CLAUSEKEEP_DEMO_SECRET||''
+export function demoGate(now=Date.now){
+ const attempts=[]
+ return (query,ip)=>{
+  if(!presets.includes(query))throw new ProduckError('Shared access is limited to the two Produck presets. Use your own key for custom searches.','PRESET_REQUIRED',403)
+  const t=now()
+  while(attempts.length&&attempts[0].t<=t-3600000)attempts.shift()
+  if(attempts.length>=12||attempts.filter(a=>a.ip===ip).length>=3)
+   throw new ProduckError('Shared demo limit reached. Use Live docs or provide your own key.','DEMO_LIMIT',429)
+  attempts.push({ip,t})
  }
- return search(parsed,emit)
+}
+const reserve=demoGate()
+async function executeSearch(parsed,headers,emit,ip='unknown'){
+ if(parsed.mode!=='produck')return search(parsed,emit)
+ let token=resolveProduckToken(headers)
+ if(!token&&demoKey()){
+  reserve(parsed.query,ip)
+  token=demoKey()
+ }
+ return runProduckWorkflow({...parsed,token},emit)
 }
 
-export async function compact(input,headers={}){
+export async function compact(input,headers={},ip){
  const parsed=schema.parse(input)
- const {trace,...result}=await executeSearch(parsed,headers)
+ const {trace,...result}=await executeSearch(parsed,headers,undefined,ip)
  return result
 }
 
-app.post('/api/v1/search',async(req,res)=>res.json(await compact(req.body,req.headers)))
-app.post('/api/v1/produck/workflow',async(req,res)=>res.json(await compact({...req.body,mode:'produck'},req.headers)))
+app.post('/api/v1/search',async(req,res)=>res.json(await compact(req.body,req.headers,req.ip)))
+app.post('/api/v1/produck/workflow',async(req,res)=>res.json(await compact({...req.body,mode:'produck'},req.headers,req.ip)))
 
 app.post('/api/v1/search/stream',async(req,res)=>{
  const input=schema.parse(req.body)
  res.set({'Content-Type':'application/x-ndjson','Cache-Control':'no-store'})
  const send=data=>{if(!res.writableEnded&&!res.closed)res.write(JSON.stringify(data)+'\n')}
  try{
-  send({result:await executeSearch(input,req.headers,event=>send({event}))})
+  send({result:await executeSearch(input,req.headers,event=>send({event}),req.ip)})
  }catch(err){
   if(err instanceof ProduckError){
    send({error:err.message,code:err.code})
@@ -181,7 +191,7 @@ app.post('/mcp',async(req,res)=>{
   inputSchema:schema.shape
  },async input=>{
   try{
-   return {content:[{type:'text',text:JSON.stringify(await compact(input,req.headers))}]}
+   return {content:[{type:'text',text:JSON.stringify(await compact(input,req.headers,req.ip))}]}
   }catch(err){
    if(err instanceof ProduckError){
     return {isError:true,content:[{type:'text',text:JSON.stringify({error:err.message,code:err.code})}]}
@@ -196,7 +206,7 @@ app.post('/mcp',async(req,res)=>{
   content:[{type:'text',text:JSON.stringify({
    fixture:'Northstar subscription pricing (normal, revised, missing, conflict)',
    liveSources:sourcesList,
-   produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(serverKey())}
+   produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(serverKey()||demoKey()),sharedPresets:demoKey()?presets:[]}
   })}]
  }))
  const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})

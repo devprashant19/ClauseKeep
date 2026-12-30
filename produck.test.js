@@ -122,3 +122,17 @@ test('public services never use a local development key for anonymous workflows'
  const base='http://127.0.0.1:'+s.address().port
  assert.equal((await (await fetch(base+'/api/v1/produck/status')).json()).configured,false)
 })
+
+test('shared demos require exact presets and enforce both rolling limits',async()=>{
+ const {demoGate}=await import('./server.js')
+ let now=0
+ const reserve=demoGate(()=>now)
+ const q='GitHub GITHUB_TOKEN rate limit per repository'
+ assert.throws(()=>reserve('other','a'),{code:'PRESET_REQUIRED'})
+ for(let i=0;i<3;i++)reserve(q,'a')
+ assert.throws(()=>reserve(q,'a'),{code:'DEMO_LIMIT'})
+ for(let i=0;i<9;i++)reserve('Cloudflare Workers Paid plan USD pricing',String(i))
+ assert.throws(()=>reserve(q,'b'),{code:'DEMO_LIMIT'})
+ now+=3600000
+ assert.doesNotThrow(()=>reserve(q,'b'))
+})

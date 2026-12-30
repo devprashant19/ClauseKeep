@@ -84,7 +84,7 @@ curl -X POST http://localhost:8080/api/v1/produck/workflow \
 ## Security & Operational Boundaries
 
 - **No arbitrary URL fetching**: Live mode only fetches the 4 hardcoded documentation URLs (`redirect: 'error'`, 2 MB cap, `text/html` content-type check).
-- **Privacy**: Share links include the query and settings in the fragment. Anyone with a link can read them. A submitted Produck request sends the supplied key through the backend to Produck, and query text can reach downstream providers. Public production requires your own key. The app does not persist query history server-side. Keep sensitive material out of searches.
+- **Privacy**: Share links include the query and settings in the fragment. Anyone with a link can read them. A submitted Produck request sends the supplied key through the backend to Produck, and query text can reach downstream providers. Public custom searches require your own key. Two preset queries can use the shared demo secret mounted by Cloud Run. These are limited to 3 attempts per IP and 12 overall per rolling hour per process. Quotas reset on container replacement and are not a hard spending cap. A supplied key takes precedence. The app does not persist query history server-side. Keep sensitive material out of searches.
 - **Hardened HTTP**: Content-Security-Policy, `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, same-origin `POST` enforcement, `8kb` JSON body limit, request/header timeouts, and rate limiting (`429` + `Retry-After`).
 - **Non-root container**: `Dockerfile` uses `node:22-bookworm-slim` running as `USER node` on port `8080` with a built-in `HEALTHCHECK`.
 

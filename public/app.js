@@ -8,7 +8,7 @@ const fields=['ownership','planTier','runtimeVersion','billing','change','site',
 
 fetch('/api/v1/produck/status').then(r=>r.ok?r.json():null).then(s=>{
  if(!s)return
- $('produckState').textContent=s.configured?'Server key configured':'Use your own key. It passes through this server to Produck.'
+ $('produckState').textContent=s.sharedPresets?.length?'Shared demo · GitHub or Cloudflare preset only · 3 runs per IP and 12 total per instance each hour. Custom searches need your key.':s.configured?'Local key configured':'Use your own key. It passes through this server to Produck.'
 }).catch(()=>{})
 
 function input(){
@@ -136,7 +136,7 @@ async function run(submitted=false){
  const c=controller=new AbortController()
  $('events').innerHTML=$('results').innerHTML=$('elapsed').textContent=''
  if(mode==='produck'&&!submitted){
-  $('message').textContent='Ready to send this query to Produck and external search providers. Press Search to run. This may use credits.'
+  $('message').textContent='Press Search to send this query to Produck and external providers. A supplied key uses your own credits.'
   return
  }
  $('message').textContent=mode==='produck'?'Running Produck MCP search() + execute()…':'Retrieving evidence…'
