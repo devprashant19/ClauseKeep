@@ -4,7 +4,7 @@ import {search} from './live.js'
 import {benchmark} from './bench.js'
 const schema=z.object({
  query:z.string().trim().min(2).max(240),mode:z.enum(['fixture','live']).default('fixture'),
- site:z.enum(['','GitHub','Vite','Cloudflare','GitLab']).default(''),
+ ownership:z.enum(['unknown','standard','enterprise']).default('unknown'),site:z.enum(['','GitHub','Vite','Cloudflare','GitLab']).default(''),
  billing:z.enum(['annual','monthly','unknown']).default('monthly'),
  change:z.enum(['normal','missing','revised','conflict']).default('normal'),
  budget:z.number().int().min(32).max(4096).default(512),limit:z.number().min(0).max(100000).default(10)

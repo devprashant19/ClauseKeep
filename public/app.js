@@ -4,7 +4,7 @@ const json=x=>esc(JSON.stringify(x,null,2))
 const names=['Starter','Studio','Scale','Launch','Creator','Agency','Solo','Team']
 $('plan').innerHTML=names.map(x=>'<option>'+x+'</option>').join('')
 let mode='fixture',controller,recent=[],last
-const fields=['billing','change','site','limit','budget','query','plan']
+const fields=['ownership','billing','change','site','limit','budget','query','plan']
 function input(){
  const a=Object.fromEntries(fields.map(id=>[id,$(id).value]))
  return {...a,mode,budget:+a.budget,limit:+a.limit}
@@ -14,7 +14,7 @@ function switchTo(m){
  const live=m==='live'
  $('docs').hidden=!live;$('sim').hidden=live
  $('live').classList.toggle('on',live);$('demo').classList.toggle('on',!live)
- $('hint').textContent=live?'Live public docs • cached up to 2 minutes. Inspect the passages before acting.':'Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.'
+ $('hint').textContent=live?'Live public docs • try changing GitHub resource ownership. Cached up to 2 minutes.':'Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.'
 }
 function restore(a){
  switchTo(a.mode)
@@ -30,11 +30,12 @@ $('query').oninput=()=>{
  const p=names.find(n=>$('query').value.toLowerCase().split(/\W+/).includes(n.toLowerCase()))
  $('plan').value=p||''
 }
-for(const id of ['budget','limit','billing','change','site'])$(id).onchange=()=>run()
+for(const id of ['ownership','budget','limit','billing','change','site'])$(id).onchange=()=>run()
 $('search').onsubmit=e=>{e.preventDefault();run()}
 async function run(){
  if(!$('search').reportValidity())return
  const a=input()
+ $('ownerLabel').hidden=mode!=='live'||!/github_token/i.test(a.query)||!!(a.site&&a.site!=='GitHub')
  $('amount').textContent=a.budget
  controller?.abort()
  const c=controller=new AbortController()
@@ -74,7 +75,7 @@ function render(r,a){
  const diff=last&&last.a.query===a.query&&last.r.source.split('/')[0]===r.source.split('/')[0]&&last.r.fingerprint!==r.fingerprint
  const node=n=>'<button class="node '+n.kind+'" data-id="'+n.id+'"><small>'+n.id+' / '+n.kind+'</small>'+esc(n.text.slice(0,110))+(n.text.length>110?'…':'')+'</button>'
  $('results').innerHTML=`
- <article class="hero"><div class="row"><small>${live?'LIVE DOCUMENTATION':'NORTHSTAR / '+a.change.toUpperCase()}</small><span class="pill ${r.status==='MATCH'?'good':''}">${r.status.replaceAll('_',' ')}</span></div>
+ <article class="hero"><div class="row"><small>${live?'LIVE DOCUMENTATION':'NORTHSTAR / '+a.change.toUpperCase()}</small><span class="pill ${['MATCH','SUPPORTED'].includes(r.status)?'good':''}">${r.status.replaceAll('_',' ')}</span></div>
  <h2>${esc(r.reason)}</h2>
  ${diff?'<p>Evidence changed · prior decision '+last.r.status+'</p>':''}
  ${metrics([['Source spans',t.passages],['Packet / budget',(r.packet?r.minimum:'—')+' / '+a.budget],['Full text tokens',t.fullTokens]])}</article>
