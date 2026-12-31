@@ -106,7 +106,7 @@ export function buildEvaluationDataset(){
 
  // 7. Cloud infrastructure (10 cases)
  const cloud=DOMAIN_FIXTURES['cloud-infrastructure']
- add('cloud-infrastructure','regression',cloud,'https://developers.cloudflare.com/workers/platform/limits/','Workers CPU time per HTTP request','NEEDS_CONTEXT',['10 ms','30 seconds'],[],[],null,[])
+ add('cloud-infrastructure','regression',cloud,'https://developers.cloudflare.com/workers/platform/limits/','What is my Workers CPU time per HTTP request?','NEEDS_CONTEXT',['10 ms','30 seconds'],[],[],null,[])
  add('cloud-infrastructure','regression',cloud,'https://eval.clausekeep.dev/cloud','Workers Paid monthly price and extra request cost','REVIEW',['$5/month','$0.30 per million'],[],[],null,['extra requests cost $0.30 per million'])
  add('cloud-infrastructure','challenge',cloud,'https://eval.clausekeep.dev/cloud','Cron trigger CPU time limit','REVIEW',['10 ms','15 minutes'],[],[],null,[])
  add('cloud-infrastructure','holdout',cloud,'https://eval.clausekeep.dev/cloud','10 million requests included','REVIEW',['Includes 10 million requests'],[],[],null,['extra requests cost $0.30 per million'])

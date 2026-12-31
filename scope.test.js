@@ -39,6 +39,7 @@ test('Cloudflare CPU time limit resolves Workers Free vs Paid from table',()=>{
  const both=evaluate({query:'CPU time per HTTP request'},cfDoc)
  assert.equal(both.status,'SUPPORTED')
  assert.match(both.reason,/10 ms.*30 seconds/)
+ assert.ok(['10 ms','30 seconds'].every(value=>both.packet.evidence.some(n=>n.text.includes(value))))
  assert.equal(evaluate({query:'What is my CPU time per HTTP request?'},cfDoc).status,'NEEDS_CONTEXT')
  const free=evaluate({query:'CPU time per HTTP request',planTier:'free'},cfDoc)
  assert.equal(free.status,'SUPPORTED')
