@@ -144,7 +144,9 @@ pre{overflow:auto;color:#baf8da;background:#142b23;border-radius:10px;padding:14
 #history button{display:block;text-align:left;font-size:13px;width:100%;margin-top:6px;background:var(--surface-alt)}
 table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
 td,th{padding:8px;border-bottom:1px solid var(--line)}
-.scroll{overflow:auto}
+.scroll{overflow:auto;max-width:100%}
+.scroll table{min-width:600px}
+button,.pill{white-space:nowrap}
 footer{border-top:1px solid var(--line);padding:18px 0;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:1050px){
@@ -172,6 +174,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;flex-wrap:wrap}
  article,.card,form{padding:14px;max-width:100%}
  form{padding:0}
  .row{flex-wrap:wrap;gap:8px}
+ .span-row{flex-wrap:wrap}
  .hint>span{min-width:0;max-width:100%}
  .tour button,.presets button{max-width:100%;white-space:normal;text-align:left}
  .controls,#sim{gap:8px;justify-content:flex-start}

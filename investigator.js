@@ -106,7 +106,7 @@ function buildComparisonTable(matrix){
  }))
 }
 
-function buildDependencyGraph(matrix,evidence,missing){
+function buildDependencyGraph(matrix,evidence,missing,docNameById=new Map()){
  const top=matrix.find(m=>m.decision==='ELIGIBLE')||matrix[0]
  const byId=new Map(evidence.map(n=>[n.id,n]))
  const nodes=[{id:'root',label:top?`${top.name} (${top.decision})`:'Recommendation',kind:'recommendation'}]
@@ -124,7 +124,8 @@ function buildDependencyGraph(matrix,evidence,missing){
   for(const evId of (top.evidenceIds||[]).slice(0,12)){
    const ev=byId.get(evId)
    if(!ev)continue
-   nodes.push({id:ev.id,label:`[${ev.docName}] ${ev.text.slice(0,95)}`,kind:ev.kind})
+   const dName=docNameById.get(ev.id)||ev.docName||''
+   nodes.push({id:ev.id,docName:dName,label:dName?`[${dName}] ${ev.text.slice(0,95)}`:ev.text.slice(0,95),kind:ev.kind})
    const parent=ev.kind==='note'?'terms':/\b(?:sso|ssl|domain|2fa|rbac|refund|uptime|waf)\b/i.test(ev.text)?'features':'price'
    edges.push({from:parent,to:ev.id,relation:ev.kind==='note'?'qualifies':'supports'})
   }
@@ -318,7 +319,9 @@ export async function investigateDocuments({
  }
  step('Resolved dependencies & packed packet',`${evidence.length} spans, ${missing.length} unresolved`)
 
- const contradictionReport=analyzeContradictions(evidence.map(e=>({source:e.docName||'workspace',text:e.text})))
+ const docNameById=new Map()
+ for(const doc of activeDocs)for(const n of doc.nodes)docNameById.set(n.id,doc.name)
+ const contradictionReport=analyzeContradictions(evidence.map(e=>({source:docNameById.get(e.id)||e.docName||'workspace',text:e.text})))
  step('Checked cross-doc contradictions',`${contradictionReport.conflicts.length} conflict(s)`)
 
  const packetTokens=tokens({source:'workspace',evidence})
@@ -348,7 +351,7 @@ export async function investigateDocuments({
  }
 
  const explanations=buildExplainWhy(sortedMatrix,constraints)
- const graph=buildDependencyGraph(sortedMatrix,evidence,missing)
+ const graph=buildDependencyGraph(sortedMatrix,evidence,missing,docNameById)
  const lineage=buildLineage(evidence)
  const warnings=activeDocs.flatMap(d=>d.warnings.map(w=>`${d.name}: ${w}`))
 

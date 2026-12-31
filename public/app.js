@@ -175,7 +175,7 @@ async function run(){
  $('tierLabel').hidden=!liveOrProd||!/cpu/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='Cloudflare')
  $('nodeLabel').hidden=!liveOrProd||!/node/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='Vite')
  $('amount').textContent=a.budget
- syncUrl(a)
+ if(!$('studioView').hidden)syncUrl(a)
  controller?.abort()
  const c=controller=new AbortController()
  $('events').innerHTML=$('results').innerHTML=$('elapsed').textContent=''
@@ -527,7 +527,7 @@ async function lab(){
   report={benchmark:data,evaluation:ev}
   const ck=ev.strategies.clauseKeep,rows=data.rows,s=data.summary,h=data.holdout,ds=data.diverseSuite,bs=data.blindSuite,bc=data.baselineComparison
   const stratList=[['BM25 Top-1',ev.strategies.bm25Top1],['Fixed Window',ev.strategies.fixedWindow],['Full Page',ev.strategies.fullPage],['ClauseKeep',ev.strategies.clauseKeep]]
-  $('scores').innerHTML=`<article class="hero"><div class="row"><small>INDEPENDENT EVALUATION · ${ev.totalCases} LABELED CASES (${ev.domains.length} DOMAINS) @ EXACT ${ev.budget} TOKENS</small><span class="tag safe">Silent budget increase: ${ev.silentBudgetIncrease?'Yes':'None (0)'}</span></div>
+  $('scores').innerHTML=`<article class="hero"><div class="row"><small>INDEPENDENT EVALUATION · ${ev.totalCases} LABELED CASES (${ev.domains??ev.domainBreakdown?.length??0} DOMAINS) @ EXACT ${ev.budget} TOKENS</small><span class="tag safe">Silent budget increase: ${ev.silentBudgetIncrease?'Yes':'None (0)'}</span></div>
   ${metrics([
    ['CK Decision accuracy',ck.decisionAccuracy+'%'],
    ['Evidence Precision / Recall',ck.evidencePrecision+'% / '+ck.evidenceRecall+'%'],
@@ -830,18 +830,19 @@ function renderInvDocCards(indexedDocs){
 
 function renderDepSvg(graph,evidence,excludedIds){
  if(!graph?.nodes?.length)return '<p class="sub">No dependency nodes extracted yet.</p>'
- const recNode=graph.nodes.find(n=>n.kind==='decision')||graph.nodes[0]
+ const recNode=graph.nodes.find(n=>n.kind==='recommendation'||n.kind==='decision')||graph.nodes[0]
  const leaves=graph.nodes.filter(n=>n!==recNode).slice(0,12)
  const w=Math.max(760,leaves.length*145),h=240
  const leafEls=leaves.map((n,i)=>{
   const x=75+i*Math.floor((w-150)/Math.max(1,leaves.length-1)),y=168
-  const fill=n.kind==='note'?'#f5c542':n.kind==='conflict'?'#ef4444':'#00d484'
+  const fill=n.kind==='note'?'#f5c542':n.kind==='conflict'||n.kind==='missing'?'#ef4444':'#00d484'
+  const shortTxt=String(n.label||'').replace(/^\[[^\]]*\]\s*/,'').slice(0,18)
   return `<line x1="${Math.floor(w/2)}" y1="48" x2="${x}" y2="${y-22}" stroke="var(--line)" stroke-width="1.5"/>
-   <g class="svg-node" data-id="${esc(n.id)}" style="cursor:pointer"><rect x="${x-60}" y="${y-22}" width="120" height="44" rx="10" fill="var(--bg)" stroke="${fill}" stroke-width="2"/><text x="${x}" y="${y-4}" text-anchor="middle" fill="var(--muted)" font-size="10">${esc(n.id+' · '+n.kind)}</text><text x="${x}" y="${y+12}" text-anchor="middle" fill="var(--ink)" font-size="11">${esc((n.label||'').slice(0,16))}</text></g>`
+   <g class="svg-node" data-id="${esc(n.id)}" style="cursor:pointer"><title>${esc(n.label)}</title><rect x="${x-62}" y="${y-22}" width="124" height="44" rx="10" fill="var(--bg)" stroke="${fill}" stroke-width="2"/><text x="${x}" y="${y-4}" text-anchor="middle" fill="var(--muted)" font-size="10">${esc((n.docName||n.id)+' · '+n.kind).slice(0,22)}</text><text x="${x}" y="${y+12}" text-anchor="middle" fill="var(--ink)" font-size="11">${esc(shortTxt)}</text></g>`
  }).join('')
  return `<div class="scroll"><svg class="dep-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Evidence dependency graph">
-  <rect x="${Math.floor(w/2)-95}" y="14" width="190" height="36" rx="10" fill="#102a22" stroke="#00d484" stroke-width="2"/>
-  <text x="${Math.floor(w/2)}" y="37" text-anchor="middle" fill="#ecf3f0" font-size="12" font-weight="700">${esc((recNode.label||'Decision').slice(0,26))}</text>
+  <rect x="${Math.floor(w/2)-110}" y="14" width="220" height="36" rx="10" fill="#102a22" stroke="#00d484" stroke-width="2"/>
+  <text x="${Math.floor(w/2)}" y="37" text-anchor="middle" fill="#ecf3f0" font-size="12" font-weight="700">${esc((recNode.label||'Decision').slice(0,30))}</text>
   ${leafEls}
  </svg></div>`
 }
@@ -865,7 +866,7 @@ function renderInvestigation(d){
   <article><h2>Agent Execution Timeline (Live Execution Events)</h2><div class="timeline-bar">${(d.timeline||[]).map(ev=>`<div class="timeline-card"><small>${ev.ms} ms</small><strong>✓ ${esc(ev.label)}</strong><div class="sub">${esc(ev.detail)}</div></div>`).join('')}</div></article>
   <article class="scroll"><h2>Cross-Document Candidate Matrix (Click any row to inspect supporting source passages)</h2>
   <table><thead><tr><th>Candidate</th><th>Monthly</th><th>Annual</th><th>SSO</th><th>MFA</th><th>Refund</th><th>Annual Lock-In</th><th>Decision</th><th>Reason / Remediation</th></tr></thead>
-  <tbody>${(d.matrix||[]).map((row,idx)=>`<tr class="inv-matrix-row ${idx===invSelectedRow?'active-row':''}" data-row="${idx}" style="cursor:pointer;${idx===invSelectedRow?'background:var(--accent-bg)':''}">
+  <tbody>${(d.matrix||[]).map((row,idx)=>{const remTxt=Array.isArray(row.remediation)?row.remediation.filter(Boolean).join('; '):(row.remediation||'');return `<tr class="inv-matrix-row ${idx===invSelectedRow?'active-row':''}" data-row="${idx}" style="cursor:pointer;${idx===invSelectedRow?'background:var(--accent-bg)':''}">
    <td><strong>${esc(row.provider)}</strong></td>
    <td>${row.monthly!==null?esc(moneySym(row.currency))+row.monthly:'—'}</td>
    <td>${row.annual!==null?esc(moneySym(row.currency))+row.annual:'—'}</td>
@@ -874,8 +875,8 @@ function renderInvestigation(d){
    <td>${row.refundDays?row.refundDays+'d':'—'}</td>
    <td>${row.annualLockIn===true?'Yes':row.annualLockIn===false?'No':'?'}</td>
    <td><span class="pill ${row.decision==='ELIGIBLE'?'good':row.decision==='NEEDS_EVIDENCE'?'':'bad'}">${esc(row.decision)}</span></td>
-   <td>${esc(row.reason)}${row.remediation?`<br><small class="sub">Fix: ${esc(row.remediation)}</small>`:''}</td>
-  </tr>`).join('')}</tbody></table></article>
+   <td>${esc(row.reason)}${remTxt?`<br><small class="sub">Fix: ${esc(remTxt)}</small>`:''}</td>
+  </tr>`}).join('')}</tbody></table></article>
   <article><div class="pair">
    <div><small>EXPLAIN WHY &amp; COUNTERFACTUAL REMEDIATION</small><h3>${esc(ex.selectedCandidate||'No eligible winner')}</h3><p>${esc(ex.whySelected||'')}</p>${(ex.alternatives||[]).slice(0,4).map(a=>`<p><strong>${esc(a.candidate)}</strong> (${esc(a.decision)}): ${esc(a.violatingCondition||a.missingEvidence||'')}${a.remediation?' — <em>'+esc(a.remediation)+'</em>':''}</p>`).join('')}</div>
    <div><small>MEASURABLE TRUST INDICATORS</small><div class="trust-grid" style="margin-top:8px">
