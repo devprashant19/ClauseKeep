@@ -920,9 +920,14 @@ function renderDepSvg(graph,evidence,excludedIds){
 
 function renderInvestigation(d){
  lastInv=d
+ $('invExportMd').disabled=!d.trustIndicators
  $('invRestoreNodes').hidden=!invExcludedIds.length
  renderInvDocCards(d.documents)
  const m=d.metrics||{},t=d.trustIndicators||{},ex=d.explanations||{}
+ if(!d.trustIndicators){
+  $('invOut').innerHTML='<article><h2>'+esc(d.status)+'</h2><p>'+esc(d.reason||'Review the query and uploaded documents.')+'</p></article>'
+  return
+ }
  const selectedEvIds=new Set((d.matrix?.[invSelectedRow]?.evidenceIds)||[])
  $('invOut').innerHTML=`<article class="hero"><div class="row"><small>MULTI-DOCUMENT INVESTIGATION · ${d.documents.length} DOCS</small><span class="pill ${['MATCH','SUPPORTED','ELIGIBLE'].includes(d.status)||d.decisionState==='ELIGIBLE'?'good':'bad'}">${esc(d.decisionState||d.status)}</span></div>
   <h2>${esc(d.reason)}</h2>
@@ -959,7 +964,7 @@ function renderInvestigation(d){
    </div></div>
   </div></article>
   <article id="candidateSources" tabindex="-1"><h2>${esc(d.matrix?.[invSelectedRow]?.provider||"Source")} · Evidence review</h2><p>${(d.matrix?.[invSelectedRow]?.conditionChecks||[]).map(c=>esc((c.met?"✓ ":"Unverified · ")+c.label)).join(" &nbsp; ")}</p><p class="sub">Select a candidate to inspect its sources. Only passages marked “In packet” are sent in the evidence packet.</p></article>
-  <article><h2>Interactive Evidence Dependency Graph &amp; Lineage</h2><p class="sub">Click any graph node or passage <strong>Remove ✕</strong> button below to simulate missing evidence and watch recommendations recalculate.</p>
+  <article><h2>Recommendation graph &amp; selected candidate passages</h2><p class="sub">Click any graph node or passage <strong>Remove ✕</strong> button below to simulate missing evidence and watch recommendations recalculate.</p>
   ${renderDepSvg(d.dependencyGraph,d.auditEvidence||d.evidence,invExcludedIds)}
   <div style="margin-top:12px">${(d.auditEvidence||d.evidence||[]).filter(n=>!selectedEvIds.size||selectedEvIds.has(n.id)).map(n=>`<div class="span-row ${selectedEvIds.has(n.id)?'hl-primary':n.kind==='note'?'hl-note':''}"><div><small>${esc(n.id)} · ${esc(n.docName||n.kind)} · ${d.packet?.evidence?.some(e=>e.id===n.id)?"In packet":"Audit only"}${n.pageNumber?' · p.'+n.pageNumber:''}${n.section?' · '+esc(n.section):''}</small><div>${esc(n.text)}</div></div><button type="button" class="inv-rm-ev" data-id="${esc(n.id)}">Remove ✕</button></div>`).join('')}</div></article>`
 
@@ -979,7 +984,7 @@ let invRunId=0
 async function runInvestigation(){
  const id=++invRunId
  lastInv=null
- if(!invDocs.length){renderInvDocCards([]);return}
+ if(!invDocs.length){renderInvDocCards([]);$('invOut').textContent='Add a document or load the demo to investigate.';return}
  $('invOut').innerHTML='<article>Indexing documents, resolving aliases, and evaluating constraints…</article>'
  try{
   const resp=await fetch('/api/v1/investigate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -993,7 +998,7 @@ async function runInvestigation(){
   const d=await resp.json()
   if(id!==invRunId)return
   if(!resp.ok)throw Error(d.error||'Investigation failed')
-  invSelectedRow=0
+  invSelectedRow=Math.max(0,d.matrix?.findIndex(row=>row.decision==="ELIGIBLE")??0)
   renderInvestigation(d)
  }catch(e){if(id!==invRunId)return;$('invOut').innerHTML=`<article><p>${esc(e.message)}</p></article>`}
 }
@@ -1052,7 +1057,7 @@ $('invExportJson').onclick=()=>{
  a.download='clausekeep-investigation.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 $('invExportMd').onclick=()=>{
- if(!lastInv)return
+ if(!lastInv?.trustIndicators)return
  downloadAudit({query:lastInv.query,source:lastInv.documents.map(x=>x.name).join(', '),budget:lastInv.budget,fingerprint:lastInv.documents[0]?.fingerprint||'multi-doc',clausekeep:{status:lastInv.decisionState||lastInv.status,reason:lastInv.reason,tokens:lastInv.metrics?.packetTokens||0,evidence:lastInv.evidence,missing:lastInv.missing,exceptions:lastInv.matrix?.flatMap(m=>m.exceptions||[])||[]},trustReport:{conditionsSatisfied:{met:+lastInv.trustIndicators.requiredConditionsVerified.split('/')[0],total:+lastInv.trustIndicators.requiredConditionsVerified.split('/')[1]},resolvedReferences:{resolved:+lastInv.trustIndicators.referencesResolved.split('/')[0],total:+lastInv.trustIndicators.referencesResolved.split('/')[1]},unresolvedConflicts:lastInv.trustIndicators?.conflictingClaims??0,safetyStatus:lastInv.trustIndicators?.safetyStatus||'0 warnings'}},'markdown')
 }
 
