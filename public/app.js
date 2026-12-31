@@ -134,7 +134,7 @@ const presets=[
  ['Compare Starter & Studio',{...initial,query:'Compare Starter and Studio monthly prices'}],
  ['Under $10 monthly',{...initial,query:'Which plans cost under $10 monthly?'}],
  ['Does Starter include SSO?',{...initial,query:'Does Starter include SSO?'}],
- ['Paid annually @ $10',{...initial,query:'Can I buy Starter for $10 per month paid annually?'}],
+ ['Paid annually @ $10',{...initial,billing:'annual',query:'Can I buy Starter for $10 per month paid annually?'}],
  ['Missing footnote',{...initial,change:'missing'}],
  ['Live: Vite 6 + Node 18',{...initial,mode:'live',site:'Vite',runtimeVersion:'18.20.0',query:'Does Vite 6 support Node.js 18?'}],
  ['Live: Vite 7 + Node 18',{...initial,mode:'live',site:'Vite',runtimeVersion:'18.20.0',query:'Does Vite 7 support Node.js 18?'}],
@@ -162,6 +162,11 @@ $('shareBtn').onclick=async()=>{
 $('budget').oninput=()=>$('amount').textContent=$('budget').value
 $('plan').onchange=()=>{$('query').value='What does '+$('plan').value+' cost per month?';run()}
 $('query').oninput=()=>{
+ const query=$('query').value
+ if(/\b(?:paid|billed) annually\b|annual billing/i.test(query))$('billing').value='annual'
+ else if(/\bmonthly\b/i.test(query))$('billing').value='monthly'
+ const amount=query.match(/(?:under|below|at most|for|within|less than)\s*\$(\d+(?:\.\d+)?)/i)
+ if(amount)$('limit').value=amount[1]
  const p=names.find(n=>$('query').value.toLowerCase().split(/\W+/).includes(n.toLowerCase()))
  $('plan').value=p||''
 }
