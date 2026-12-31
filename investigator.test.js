@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {indexDocuments,investigateDocuments,clearWorkspace} from './investigator.js'
+import {indexDocuments,investigateDocuments,clearWorkspace,verifyWorkspaceEvidence} from './investigator.js'
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 process.env.NODE_ENV='test'
@@ -70,27 +70,33 @@ test('Phase 3-5 REST endpoints and extended MCP tools',async t=>{
 
  const idx=await (await fetch(base+'/api/v1/documents/index',{
   method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({sessionId:'rest-test',documents:[{name:'p.html',format:'html',content:DOC_PRICING},{name:'r.md',format:'markdown',content:DOC_REFUNDS}]})
+  body:JSON.stringify({documents:[{name:'p.html',format:'html',content:DOC_PRICING},{name:'r.md',format:'markdown',content:DOC_REFUNDS}]})
  })).json()
  assert.equal(idx.documents.length,2)
+ assert.ok(idx.sessionId)
+ assert.equal(verifyWorkspaceEvidence({sessionId:idx.sessionId}).verified,false)
+ assert.equal(verifyWorkspaceEvidence({sessionId:idx.sessionId,fingerprint:idx.documents[1].fingerprint,spanIds:['d1_n1']}).verified,false)
+ for(const sessionId of [undefined,'default',crypto.randomUUID()]){
+  assert.equal((await fetch(base+'/api/v1/investigate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'Find hosting',sessionId})})).status,400)
+ }
 
  const inv=await (await fetch(base+'/api/v1/investigate',{
   method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:'rest-test'})
+  body:JSON.stringify({query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:idx.sessionId})
  })).json()
  assert.equal(inv.status,'MATCH')
 
  const exp=await (await fetch(base+'/api/v1/explain',{
   method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:'rest-test'})
+  body:JSON.stringify({query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:idx.sessionId})
  })).json()
  assert.equal(exp.explanations.selectedCandidate,'CloudBox Pro')
 
  const client=new Client({name:'inv-mcp-test',version:'1.0'})
  await client.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp')))
- const mcpInv=JSON.parse((await client.callTool({name:'investigate_documents',arguments:{query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:'rest-test'}})).content[0].text)
+ const mcpInv=JSON.parse((await client.callTool({name:'investigate_documents',arguments:{query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:idx.sessionId}})).content[0].text)
  assert.equal(mcpInv.status,'MATCH')
- const mcpVerify=JSON.parse((await client.callTool({name:'verify_evidence',arguments:{sessionId:'rest-test',fingerprint:idx.documents[0].fingerprint,spanIds:[inv.evidence[0].id]}})).content[0].text)
+ const mcpVerify=JSON.parse((await client.callTool({name:'verify_evidence',arguments:{sessionId:idx.sessionId,fingerprint:idx.documents[0].fingerprint,spanIds:[inv.evidence[0].id]}})).content[0].text)
  assert.equal(mcpVerify.verified,true)
  await client.close()
 })

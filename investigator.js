@@ -9,18 +9,12 @@ const workspaces=new Map()
 const MAX_WORKSPACES=80
 const MAX_DOCS_PER_WORKSPACE=12
 
-function getOrCreateWorkspace(sessionId='default'){
- if(!workspaces.has(sessionId)){
-  if(workspaces.size>=MAX_WORKSPACES){
-   const oldest=workspaces.keys().next().value
-   workspaces.delete(oldest)
-  }
-  workspaces.set(sessionId,[])
- }
- return workspaces.get(sessionId)
+function workspace(sessionId){
+ const entry=workspaces.get(sessionId)
+ if(!entry||entry.expires<=Date.now()){workspaces.delete(sessionId);return []}
+ return entry.docs
 }
-
-export function clearWorkspace(sessionId='default'){
+export function clearWorkspace(sessionId){
  workspaces.delete(sessionId)
 }
 
@@ -33,18 +27,20 @@ export function canonicalEntityName(raw){
  return clean
 }
 
-export async function indexDocuments(docsInput=[],{sessionId='default',replace=true}={}){
+export async function indexDocuments(docsInput=[],{sessionId,replace=true,temporary=false}={}){
  if(!Array.isArray(docsInput))throw Error('documents must be an array')
  if(docsInput.length>MAX_DOCS_PER_WORKSPACE)throw Error(`Maximum ${MAX_DOCS_PER_WORKSPACE} documents per workspace.`)
- const ws=getOrCreateWorkspace(sessionId)
- if(replace)ws.length=0
+ const prior=workspace(sessionId)
+ const ws=replace?[]:[...prior]
+ if(ws.length+docsInput.length>MAX_DOCS_PER_WORKSPACE)throw Object.assign(Error('Workspace full'),{status:400})
+ const offset=ws.length
 
  const indexed=[]
  for(let idx=0;idx<docsInput.length;idx++){
   const item=docsInput[idx]||{}
   const fmt=item.format||'html'
   const name=String(item.name||item.url||`document-${idx+1}.${fmt}`).slice(0,120)
-  const docId=`d${idx+1}`
+  const docId=`d${offset+idx+1}`
   let docMeta={docId,name,format:fmt,fingerprint:null,sourceAttribution:item.url||name,extractionStatus:'OK',passageCount:0,warnings:[],nodes:[],html:'',fetched:new Date().toISOString()}
   try{
    const resolved=await resolveByoeDoc(fmt==='url'?{format:'html',url:item.url}:{format:fmt,content:item.content||'',url:item.url})
@@ -78,6 +74,13 @@ export async function indexDocuments(docsInput=[],{sessionId='default',replace=t
   ws.push(docMeta)
   indexed.push(docMeta)
  }
+ if(temporary)return ws
+ if(!sessionId)throw Error('Session ID required')
+ if(!replace&&workspace(sessionId)!==prior&&workspace(sessionId).length)throw Object.assign(Error('Workspace changed'),{status:400})
+ if(!workspaces.has(sessionId)&&workspaces.size>=MAX_WORKSPACES)workspaces.delete(workspaces.keys().next().value)
+ const entry={docs:ws,expires:Date.now()+900000}
+ workspaces.set(sessionId,entry)
+ setTimeout(()=>{if(workspaces.get(sessionId)===entry)workspaces.delete(sessionId)},900000).unref()
  return indexed.map(({nodes,html,...meta})=>meta)
 }
 
@@ -169,7 +172,7 @@ export function buildExplainWhy(matrix,constraints){
 }
 
 export async function investigateDocuments({
- query,documents=null,sessionId='default',sortBy='cheapest_eligible',
+ query,documents=null,sessionId,sortBy='cheapest_eligible',
  budget=1024,limit=10,billing='monthly',excludedNodeIds=[],
  limitExplicit=false,billingExplicit=false
 }){
@@ -182,11 +185,8 @@ export async function investigateDocuments({
  })
  step('Parsed constraints',`${constraints.requiredFeatures.length} feature(s), comparator=${constraints.priceOperator}`)
 
- if(documents&&Array.isArray(documents)){
-  await indexDocuments(documents,{sessionId,replace:true})
- }
- const ws=getOrCreateWorkspace(sessionId)
- if(!ws.length)throw Error('No indexed documents in workspace. Upload or paste at least one document.')
+ const ws=Array.isArray(documents)?await indexDocuments(documents,{temporary:true}):workspace(sessionId)
+ if(!ws.length)throw Object.assign(Error('No indexed documents in workspace. Upload or paste at least one document.'),{status:400})
 
  const activeDocs=ws.filter(d=>d.extractionStatus!=='ERROR')
  if(!activeDocs.length){
@@ -428,15 +428,16 @@ export async function investigateDocuments({
  }
 }
 
-export function verifyWorkspaceEvidence({fingerprint='',spanIds=[],sessionId='default'}){
- const ws=getOrCreateWorkspace(sessionId)
- const allNodes=ws.flatMap(d=>d.nodes)
+export function verifyWorkspaceEvidence({fingerprint='',spanIds=[],sessionId}){
+ const ws=workspace(sessionId)
+ const combined=createHash('sha256').update(ws.map(d=>d.fingerprint||'').join('|')).digest('hex').slice(0,16)
+ const allNodes=ws.filter(d=>!fingerprint||fingerprint===combined||fingerprint===d.fingerprint).flatMap(d=>d.nodes)
  const map=new Map(allNodes.map(n=>[n.id,n]))
  const missingIds=spanIds.filter(id=>!map.has(id))
  const combinedFp=createHash('sha256').update(ws.map(d=>d.fingerprint||'').join('|')).digest('hex').slice(0,16)
  const matchesFp=!fingerprint||ws.some(d=>d.fingerprint===fingerprint)||combinedFp===fingerprint
  return {
-  verified:missingIds.length===0&&matchesFp&&ws.length>0,
+  verified:!!(fingerprint||spanIds.length)&&missingIds.length===0&&matchesFp&&ws.length>0,
   workspaceDocuments:ws.length,
   workspaceFingerprint:combinedFp,
   requestedFingerprint:fingerprint||null,

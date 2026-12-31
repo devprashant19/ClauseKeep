@@ -43,7 +43,7 @@ const docItemSchema=z.object({
 })
 const investigateSchema=z.object({
  query:z.string().trim().min(2).max(240),
- sessionId:z.string().trim().min(1).max(64).default('default'),
+ sessionId:z.uuidv4().optional(),
  sortBy:z.enum(['cheapest_eligible','highest_coverage','lowest_upfront','best_optional','lowest_renewal']).default('cheapest_eligible'),
  budget:z.number().int().min(32).max(4096).default(1024),
  limit:z.number().min(0).max(100000).default(10),
@@ -234,7 +234,8 @@ app.post('/api/v1/documents/index',async(req,res)=>{
  if(activeExtractionJobs>=MAX_EXTRACTION_JOBS)return res.status(429).json({error:'Extraction concurrency limit reached. Retry shortly.',code:'BUSY'})
  activeExtractionJobs++
  try{
-  const body=z.object({sessionId:z.string().trim().min(1).max(64).default('default'),replace:z.boolean().default(true),documents:z.array(docItemSchema).min(1).max(12)}).parse(req.body||{})
+  const body=z.object({sessionId:z.uuidv4().optional(),replace:z.boolean().default(true),documents:z.array(docItemSchema).min(1).max(12)}).parse(req.body||{})
+  body.sessionId??=crypto.randomUUID()
   const docs=await indexDocuments(body.documents,{sessionId:body.sessionId,replace:body.replace})
   res.json({sessionId:body.sessionId,documents:docs})
  }finally{activeExtractionJobs--}
@@ -490,7 +491,7 @@ app.post('/mcp',async(req,res)=>{
  })
  server.registerTool('verify_evidence',{
   description:'Verify whether an earlier workspace fingerprint and evidence span IDs are still present and unchanged.',
-  inputSchema:{fingerprint:z.string().optional(),spanIds:z.array(z.string()).default([]),sessionId:z.string().default('default')}
+  inputSchema:{fingerprint:z.string().optional(),spanIds:z.array(z.string()).default([]),sessionId:z.uuidv4()}
  },async input=>({content:[{type:'text',text:JSON.stringify(verifyWorkspaceEvidence(input))}]}))
  const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
  res.on('close',()=>{transport.close();server.close()})

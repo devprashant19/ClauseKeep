@@ -7,7 +7,7 @@ $('plan').innerHTML=names.map(x=>'<option>'+x+'</option>').join('')
 let mode='fixture',controller,recent=[],last,lastResult=null,activeTour=-1,excludedNodeIds=[],activeByoe=null,chExcludedIds=[],lastChallenge=null
 const fields=['ownership','planTier','runtimeVersion','profile','billing','change','site','limit','budget','query','plan']
 const views=['investigation','challenge','studio','simulator','byoe','xray','timeline','contradictions','arena','lab','dev','produckIntel','tourGuide']
-let invSessionId='web-'+Math.random().toString(36).slice(2,10),invDocs=[],invExcludedIds=[],invSelectedRow=-1,lastInv=null,devLang='curl',arenaConditionDoc=null
+let invDocs=[],invExcludedIds=[],invSelectedRow=-1,lastInv=null,devLang='curl',arenaConditionDoc=null
 
 $('themeBtn').onclick=()=>{
  const dark=document.documentElement.dataset.theme==='dark'
@@ -976,7 +976,7 @@ async function runInvestigation(){
  $('invOut').innerHTML='<article>Indexing documents, resolving aliases, and evaluating constraints…</article>'
  try{
   const resp=await fetch('/api/v1/investigate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-   sessionId:invSessionId,
+
    query:$('invQuery').value.trim()||'Find hosting under $30',
    documents:invDocs,
    sortBy:$('invSort').value,
