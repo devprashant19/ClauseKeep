@@ -20,6 +20,7 @@ $('fullscreenBtn').onclick=async()=>{
   else{await document.exitFullscreen();$('fullscreenBtn').textContent='⛶ Present'}
  }catch{}
 }
+document.addEventListener('fullscreenchange',()=>{$('fullscreenBtn').textContent=document.fullscreenElement?'✕ Exit Full':'⛶ Present'})
 document.addEventListener('keydown',e=>{
  if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){
   e.preventDefault();showView('investigation');$('invQuery').focus()
@@ -30,14 +31,18 @@ document.addEventListener('keydown',e=>{
  }
 })
 
-function showView(view){
- document.querySelectorAll('.tour-spotlight').forEach(el=>el.classList.remove('tour-spotlight'))
- if($('tourBackdrop'))$('tourBackdrop').hidden=true
+function showView(view,guided=false){
+ clearTourSpotlight()
+ if(!guided){
+  activeFeatureIdx=-1
+  $('tourDock').hidden=true
+ }
  for(const v of views){
   const el=$(v+'View')
   if(el)el.hidden=v!==view
  }
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view))
+ if(guided&&['lab','timeline','contradictions','arena','produckIntel'].includes(view))return
  if(view==='lab')lab()
  if(view==='simulator')renderSimulator()
  if(view==='xray')renderXray()
@@ -964,7 +969,7 @@ $('invExportMd').onclick=()=>{
  downloadAudit({query:lastInv.query,source:lastInv.documents.map(x=>x.name).join(', '),budget:lastInv.budget,fingerprint:lastInv.documents[0]?.fingerprint||'multi-doc',clausekeep:{status:lastInv.decisionState||lastInv.status,reason:lastInv.reason,tokens:lastInv.metrics?.packetTokens||0,evidence:lastInv.evidence,missing:lastInv.missing,exceptions:lastInv.matrix?.flatMap(m=>m.exceptions||[])||[]},trustReport:{conditionsSatisfied:{met:lastInv.trustIndicators?.requiredConditionsVerified||'0',total:'verified'},resolvedReferences:{resolved:lastInv.trustIndicators?.referencesResolved||'0',total:'resolved'},unresolvedConflicts:lastInv.trustIndicators?.conflictingClaims??0,safetyStatus:lastInv.trustIndicators?.safetyStatus||'0 warnings'}},'markdown')
 }
 
-// Full In-Depth Interactive Tour Guide (14 Features with Auto-Navigate + Element Highlight)
+// Full In-Depth Interactive Tour Guide (16 Features with Auto-Navigate + Element Highlight)
 const TOUR_FEATURES=[
  {
   id:'multi-doc',cat:'core',view:'investigation',target:'#invDocCards',
@@ -1044,7 +1049,7 @@ const TOUR_FEATURES=[
   solves:'Translates token-level dependency gaps into plain business impact (wrong approval vs. safe refusal) for stakeholders.',
   how:'server.js / engine.js projects Standard Retrieval vs. ClauseKeep outcomes from the active Evidence Explorer run without synthetic mock answers.',
   tryIt:'Adjust Limit $ or Billing cycle in Evidence Explorer and return here to see both agents re-decide.',
-  setup:()=>{if(!lastResult)run()}
+  setup:()=>restore(initial)
  },
  {
   id:'byoe',cat:'verify',view:'byoe',target:'#byoeContentBox',
@@ -1064,7 +1069,7 @@ const TOUR_FEATURES=[
   solves:'Makes dependency necessity falsifiable rather than hand-wavy: deleting a critical note forces immediate abstention.',
   how:'indexer.js expand(nodes, startId, excludedIds) records unresolved broken edges in trace.missing so engine.js refuses unsafe decisions.',
   tryIt:'Click Remove span ✕ on the footnote node, confirm INSUFFICIENT_EVIDENCE, then click Restore all removed spans.',
-  setup:()=>{if(!lastResult){excludedNodeIds=[];run()}}
+  setup:()=>restore(initial)
  },
  {
   id:'contradictions',cat:'verify',view:'contradictions',target:'#contradictionsOut',
@@ -1128,13 +1133,14 @@ const TOUR_FEATURES=[
  }
 ]
 
-let tourCat='all',activeFeatureIdx=-1,tourSyncTimer=null,tourRo=null
+let tourDelay=null,tourObserver=null
+let tourCat='all',activeFeatureIdx=-1,tourRo=null
 
 function updateTourBackdrop(){
  const bd=$('tourBackdrop'),el=document.querySelector('.tour-spotlight')
  if(!bd||!el||activeFeatureIdx<0){if(bd)bd.hidden=true;return}
  const r=el.getBoundingClientRect()
- if(r.width<=0&&r.height<=0){bd.hidden=true;return}
+ if(r.bottom<0||r.top>innerHeight||r.width<=0||r.height<=0){bd.hidden=true;return}
  const pad=10,vw=window.innerWidth,vh=window.innerHeight
  const x1=Math.max(0,Math.round(r.left-pad)),y1=Math.max(0,Math.round(r.top-pad))
  const x2=Math.min(vw,Math.round(r.right+pad)),y2=Math.min(vh,Math.round(r.bottom+pad))
@@ -1145,30 +1151,42 @@ window.addEventListener('scroll',updateTourBackdrop,{passive:true})
 window.addEventListener('resize',updateTourBackdrop,{passive:true})
 
 function clearTourSpotlight(){
+ clearTimeout(tourDelay)
+ tourObserver?.disconnect()
+ tourObserver=null
+ document.body.classList.remove('tour-running')
  document.querySelectorAll('.tour-spotlight').forEach(el=>el.classList.remove('tour-spotlight'))
  const bd=$('tourBackdrop')
  if(bd){bd.hidden=true;bd.style.clipPath=''}
- if(tourSyncTimer){clearInterval(tourSyncTimer);tourSyncTimer=null}
+
  if(tourRo){tourRo.disconnect();tourRo=null}
 }
 
-function highlightTourTarget(selector,attempt=0){
+function highlightTourTarget(selector){
  clearTourSpotlight()
- const el=selector?document.querySelector(selector):null
- if(el){
-  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+ if(activeFeatureIdx<0||$('tourDock').hidden)return
+ document.body.classList.add('tour-running')
+ const place=()=>{
+  const el=document.querySelector(selector)
+  if(!el||!el.getClientRects().length)return
+  const prior=document.querySelector('.tour-spotlight')
+  prior?.classList.remove('tour-spotlight')
   el.classList.add('tour-spotlight')
-  el.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'})
+  const r=el.getBoundingClientRect()
+  const free=$('tourDock').getBoundingClientRect().top-24
+  const y=Math.max(20,(free-r.height)/2)
+  window.scrollBy({top:r.top-y,behavior:'instant'})
   updateTourBackdrop()
-  if(window.ResizeObserver){tourRo=new ResizeObserver(()=>updateTourBackdrop());tourRo.observe(el)}
-  let ticks=0
-  tourSyncTimer=setInterval(()=>{
-   updateTourBackdrop()
-   if(++ticks>=14){clearInterval(tourSyncTimer);tourSyncTimer=null}
-  },80)
- }else if(attempt<8){
-  setTimeout(()=>highlightTourTarget(selector,attempt+1),220)
+  tourRo?.disconnect()
+  tourRo=new ResizeObserver(updateTourBackdrop)
+  tourRo.observe(el)
  }
+ place()
+ tourObserver=new MutationObserver(()=>{
+  clearTimeout(tourDelay)
+  tourDelay=setTimeout(place,90)
+ })
+ tourObserver.observe($(TOUR_FEATURES[activeFeatureIdx].view+'View'),{childList:true,subtree:true})
 }
 
 function renderTourDock(){
@@ -1192,20 +1210,21 @@ function renderTourDock(){
  $('dockPrev').onclick=()=>{if(activeFeatureIdx>0)launchTourFeature(activeFeatureIdx-1)}
  $('dockNext').onclick=()=>{
   if(activeFeatureIdx<TOUR_FEATURES.length-1)launchTourFeature(activeFeatureIdx+1)
-  else{$('dockClose').click();showView('tourGuide')}
+  else{showView('tourGuide');$('tourGuideView').scrollIntoView()}
  }
  $('dockFocus').onclick=()=>highlightTourTarget(f.target)
- $('dockList').onclick=()=>{clearTourSpotlight();dock.hidden=true;showView('tourGuide')}
+ $('dockList').onclick=()=>{showView('tourGuide');$('tourGuideOut').scrollIntoView()}
 }
 
 function launchTourFeature(idx){
  const f=TOUR_FEATURES[idx]
  if(!f)return
  activeFeatureIdx=idx
- showView(f.view)
+ showView(f.view,true)
  try{f.setup?.()}catch{}
  renderTourDock()
- setTimeout(()=>highlightTourTarget(f.target),260)
+ highlightTourTarget(f.target)
+ $('dockNext').focus({preventScroll:true})
 }
 
 function renderTourGuide(){
@@ -1239,7 +1258,7 @@ $('tourFilters').querySelectorAll('button[data-cat]').forEach(b=>b.onclick=()=>{
  renderTourGuide()
 })
 $('tourStartAll').onclick=()=>launchTourFeature(0)
-$('tourLaunchBtn').onclick=()=>showView('tourGuide')
+$('tourLaunchBtn').onclick=()=>{showView('tourGuide');$('tourGuideView').scrollIntoView()}
 
 const qp=new URLSearchParams(location.search)
 if(qp.has('q')||qp.has('mode')){

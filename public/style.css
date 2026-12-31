@@ -196,3 +196,8 @@ footer{border-top:1px solid var(--line);padding:18px 0;flex-wrap:wrap}
  .tour button,.presets button{max-width:100%;white-space:normal;text-align:left}
  .controls,#sim{gap:8px;justify-content:flex-start}
 }
+
+body.tour-running{padding-bottom:60vh}
+.tour-dock{max-height:50dvh;overflow:auto;overscroll-behavior:contain}
+.tour-dock .actions{position:sticky;bottom:0;background:var(--surface);padding-block:4px}
+.tour-dock .actions button{font-size:12px;padding:7px 9px}
