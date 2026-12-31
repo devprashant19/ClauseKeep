@@ -619,12 +619,17 @@ async function loadProduckIntel(){
  }
  const rt=d.runtime,proof=d.verifiedReplayProof,dev=d.developmentVerification,dh=dev?.diagnostics
  const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No runtime Produck calls yet in this container instance — click Run Live Cold + Replay Check below.</span>'
- const qa=dh?.releaseQA,check=dev?.officialCheck
+ const qa=dh?.releaseQA,check=dev?.officialCheck,registry=dev?.registry
  const devHtml=`<article id="developmentVerification">
-  <div class="row"><h2>Development workflow replay</h2><span class="tag warn">${check?'Agent reviewed':'No harness report'}</span></div>
+  <div class="row"><h2>Development workflow replay</h2><span class="tag ${registry?.status==='verified'?'safe':'warn'}">${registry?.status==='verified'?'Verified by Produck':registry?'Unverified':'Registry unavailable'}</span></div>
+  ${registry?`<section id="workflowRegistry"><p><strong>${esc(registry.workflow)} · v${registry.version}</strong></p>
+  ${metrics([['Registered successes',registry.successfulRuns],['Required successes',2],['Registry status',esc(registry.status)]])}
+  <p class="sub">Snapshot from <code>produck journeys</code> · ${esc(registry.observedAt)}</p>
+  <p>Produck requires two successful runs without rework on the same variant. Running <code>produck check</code> alone does not register a success.</p></section>`:''}
+  <h3>Recorded QA · agent reviewed</h3>
   ${check?`<p><strong>${esc(check.workflow)} · v${check.version}</strong> · <a href="https://github.com/devprashant19/ClauseKeep/commit/${esc(check.commit)}" target="_blank" rel="noopener">${esc(check.commit.slice(0,7))}</a> · ${esc(check.observedAt)}</p>
   <p>Both QA phases completed. Produck returned <code>ASK</code> for every criterion. The agent reviewed the command output. Produck recorded no automated verdict.</p>
-  ${metrics([['Registry status',esc(check.registryStatus)],['Registered successes',check.successfulRuns],['Agent judgments',check.judgments.length],['Automated passes',check.stages.reduce((n,s)=>n+s.passed,0)]])}
+  ${metrics([['Agent judgments',check.judgments.length],['Automated passes',check.stages.reduce((n,s)=>n+s.passed,0)]])}
   <details id="harnessEvidence"><summary>Review the four checks and harness totals</summary>
    <ol>${check.judgments.map(j=>'<li>'+esc(j)+'</li>').join('')}</ol>
    ${check.stages.map(s=>`<p><strong>${esc(s.label)}</strong> <code>${esc(s.flag)}</code> · exit ${s.exitCode}<br>${s.passed} passed · ${s.failed} failed · ASK ${s.ask.map(i=>'check-'+i).join(', ')}</p>`).join('')}

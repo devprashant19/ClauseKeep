@@ -120,6 +120,10 @@ Observed local test & evaluation outputs (`npm test`, `npm audit --omit=dev`, `e
 - **How are Produck API costs & SSRF controlled?** Public URL fetching blocks loopback/private IPv4/IPv6 ranges and redirects (`3xx` rejected). Hosted shared Produck keys on Cloud Run accept only two curated preset queries (`3` attempts/IP/hr, `12` total/hr per instance).
 - **What security hardening is enabled?** Strict Zod validation, Express `8kb` JSON body limit on standard search (with scoped limits on `/investigate` and `/documents/index`), extraction concurrency cap (`MAX_EXTRACTION_JOBS = 8`), `helmet`-equivalent CSP/HSTS/X-Frame headers, same-origin POST enforcement, and non-root `node:22-bookworm-slim` container execution.
 
+### Produck registry snapshot
+
+Run `./refresh-produck.ps1` in PowerShell from the trusted workstation after Produck has processed a release QA run. It reads `produck journeys` and refreshes only the public registry snapshot in produck-verified-replay.json. The script stops if multiple release QA variants need review. Inspect the diff before publishing. The public service has no connection to the local registry. The stored QA check output and the registry snapshot can have different timestamps and versions.
+
 ### Tight evidence budgets
 
 If full graph records exceed the requested budget, packet.evidence uses ordered [id, kind, text] tuples. Each tuple preserves the original span verbatim. Check Array.isArray(row) before reading a row or use readEvidence(packet) in engine.js. The full trace keeps dependency links. Only the serialized packet is budgeted. When neither representation fits, no packet is returned.

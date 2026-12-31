@@ -14,9 +14,11 @@ try{
 
 // Installation health and hosted API replays cannot prove a development run.
 const developmentDiagnostics=verifiedReplayProof?.developmentDiagnostics??null
+const registry=verifiedReplayProof?.developmentRegistry??null
 const developmentCheck=verifiedReplayProof?.developmentCheck??null
 if(verifiedReplayProof){
  delete verifiedReplayProof.developmentDiagnostics
+ delete verifiedReplayProof.developmentRegistry
  delete verifiedReplayProof.developmentCheck
 }
 
@@ -59,6 +61,7 @@ export function getProduckTelemetry(){
    status:developmentCheck?.mode??'UNAVAILABLE',
    diagnostics:developmentDiagnostics,
    officialCheck:developmentCheck,
+   registry,
    reuseLift:null
   }
  }

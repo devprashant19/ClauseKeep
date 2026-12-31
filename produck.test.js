@@ -172,8 +172,14 @@ test('installation checks and runtime telemetry never count as official developm
  assert.match(dev.diagnostics.releaseQA.commit,/^[a-f0-9]{40}$/)
  assert.equal(dev.diagnostics.releaseQA.testsPassed,dev.diagnostics.releaseQA.testsTotal)
  const c=dev.officialCheck
- assert.equal(c.registryStatus,'unverified')
- assert.equal(c.successfulRuns,0)
+ const snapshot=dev.registry
+ assert.equal(snapshot.workflow,c.workflow)
+ assert.ok(['verified','unverified'].includes(snapshot.status))
+ assert.ok(Number.isSafeInteger(snapshot.successfulRuns)&&snapshot.successfulRuns>=0)
+ if(snapshot.status==='verified')assert.ok(snapshot.successfulRuns>=2)
+ assert.ok(Number.isFinite(Date.parse(snapshot.observedAt)))
+ assert.deepEqual(Object.keys(snapshot).sort(),['observedAt','status','successfulRuns','version','workflow'])
+ assert.equal(t.verifiedReplayProof.developmentRegistry,undefined)
  assert.deepEqual(c.stages.map(s=>s.ask),[[1,2],[3],[4],[3,4]])
  assert.ok(c.stages.every(s=>s.exitCode===2&&s.passed===0&&s.failed===0))
  assert.equal(c.judgments.length,4)
