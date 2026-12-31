@@ -85,13 +85,13 @@ function buildComparisonTable(matrix){
  return matrix.map(m=>({
   provider:m.name,
   currency:m.currency,
-  monthly:m.monthlyPrice??m.price,
+  monthly:m.monthlyPrice,conditionChecks:m.conditionChecks,addOnMonthly:m.addOnMonthly,
   price:m.price,
   annual:m.annualPrice,
   sso:m.features?.sso??null,
   mfa:m.features?.['2fa']??null,
   refundDays:m.refundDays,
-  annualLockIn:m.monthlyPrice===null&&m.annualPrice!==null,
+  annualLockIn:!!m.annualRequired,
   decision:m.decision,
   reason:m.reason,
   remediation:m.remediation||[],
@@ -278,15 +278,12 @@ export async function investigateDocuments({
    priceConflicts.push({from:entries[0][1],to:entries[1][1],type:'DIRECT_CONFLICT',subject:grp.canon,
     explanation:grp.canon+' has competing '+constraints.billing+' prices: '+entries.map(([amount,file])=>amount+' in '+file).join(', ')})
   }
-  const totalConds=Math.max(1,(constraints.requiredAll?.length||0)+(constraints.anyGroups?.length||0)+(constraints.maxPrice!==null?1:0)+(constraints.annualProhibited?1:0)+(constraints.minRefundDays?1:0))
-  const verifiedCount=Object.values(mergedParsed.features||{}).filter(v=>v!==null).length+(mergedParsed.monthlyPrice!==null||mergedParsed.annualPrice!==null?1:0)
   mergedOffers.push({
    ...mergedParsed,
    sources:allSources,
    aliases:[...grp.aliases],
    upfrontCost:(mergedParsed.annualRequired&&mergedParsed.annualPrice)?mergedParsed.annualPrice*12:(mergedParsed.monthlyPrice??0),
-   verifiedCount,
-   totalConditions:totalConds,
+
    evidence:combinedEv,
    missing:combinedMissing
   })
@@ -296,9 +293,7 @@ export async function investigateDocuments({
   ...row,
   sources:mergedOffers[i].sources,
   aliases:mergedOffers[i].aliases,
-  upfrontCost:mergedOffers[i].upfrontCost,
-  verifiedCount:mergedOffers[i].verifiedCount,
-  totalConditions:mergedOffers[i].totalConditions
+  upfrontCost:row.annualRequired?row.price*12:row.price
  }))
 
  // Sort according to Phase 3.5 ranking modes
@@ -418,7 +413,7 @@ export async function investigateDocuments({
    latencyMs:Math.round(performance.now()-t0)
   },
   trustIndicators:{
-   requiredConditionsVerified:status==='MATCH'&&chosenRows.length?`${chosenRows[0].verifiedCount}/${chosenRows[0].totalConditions}`:`0/${sortedMatrix[0]?.totalConditions||1}`,
+   requiredConditionsVerified:status==='MATCH'&&chosenRows.length?`${chosenRows[0].verifiedCount}/${chosenRows[0].totalConditions}`:`${sortedMatrix[0]?.verifiedCount||0}/${sortedMatrix[0]?.totalConditions||0}`,
    referencesResolved:`${fits?evidence.length:0}/${evidence.length+missing.length}`,
    missingEvidence:missing.length?missing:(anyMissing?sortedMatrix.filter(m=>m.decision==='NEEDS_EVIDENCE').map(m=>`${m.name}: ${m.reason}`):[]),
    conflictingClaims:contradictionReport.conflicts.length,

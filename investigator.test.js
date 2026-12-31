@@ -126,3 +126,8 @@ test('cross-document pricing disagreements block the recommendation in either or
  const ambiguous=await runFixture([fixtureDoc('Costs $12/month.','a','Pro'),fixtureDoc('Includes SSO.','b','Pro')])
  assert.notEqual(ambiguous.status,'MATCH')
 })
+
+test('unrequested features cannot inflate trust counts',async()=>{
+ const r=await runFixture([fixtureDoc('Costs $12/month. Includes SSO and email support.')])
+ assert.equal(r.trustIndicators.requiredConditionsVerified,'2/2')
+})

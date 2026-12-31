@@ -726,13 +726,23 @@ export function evaluateConditionalOffers(candidates,constraints){
    }
   }
 
+  const conditionChecks=[]
+  const check=(label,value)=>conditionChecks.push({label,met:value===true})
+  if(activeThreshold!=null||bounds?.min!=null||bounds?.eq!=null)check('Price',effectivePrice!=null&&(!constraints.queryCurrency||offerCur===constraints.queryCurrency)&&comparePrice(effectivePrice,activeThreshold,op,bounds))
+  for(const f of mandatory)check(f,lookupFeature(f))
+  for(const group of constraints.anyGroups||[])check(group.anyOf.join(' or '),evalBooleanCondition(group,lookupFeature))
+  for(const f of constraints.prohibitedTerms||[])check('Exclude '+f,lookupFeature(f)===false)
+  if(constraints.annualProhibited)check('Monthly option',!c.annualRequired&&c.monthlyPrice!=null)
+  if(constraints.seats)check('Seats',!(c.minSeats>seatCount)&&(c.seatCapacity!=null?c.seatCapacity>=seatCount:!!(c.perSeat||c.unlimited)))
+  if(constraints.noHiddenFees)check('No setup fee',!c.hasHiddenFee&&/no (?:setup|activation|hidden) fees?/i.test(c.rawText))
+  for(const [label,value,min] of [['Coverage',c.coverageYears,constraints.coverageYears],['Refund',c.refundDays,constraints.minRefundDays],['Uptime',c.uptimePct,constraints.minUptimePct]])if(min!=null)check(label,value!=null&&value>=min)
   const optionalMatched=(constraints.optionalFeatures||[]).filter(f=>lookupFeature(f)===true).length
 
   return {
    name:c.name,
    currency:offerCur,
    price:effectivePrice,
-   unitPrice:price,addOnMonthly:fees,
+   unitPrice:price,addOnMonthly:fees,conditionChecks,verifiedCount:conditionChecks.filter(x=>x.met).length,totalConditions:conditionChecks.length,
    annualRequired:c.annualRequired,
    perSeat:c.perSeat,
    minSeats:c.minSeats,

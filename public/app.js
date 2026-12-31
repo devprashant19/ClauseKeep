@@ -930,10 +930,10 @@ function renderInvestigation(d){
   ])}</article>
   <article><h2>Agent Execution Timeline (Live Execution Events)</h2><div class="timeline-bar">${(d.timeline||[]).map(ev=>`<div class="timeline-card"><small>${ev.ms} ms</small><strong>✓ ${esc(ev.label)}</strong><div class="sub">${esc(ev.detail)}</div></div>`).join('')}</div></article>
   <article class="scroll"><h2>Cross-Document Candidate Matrix (Click any row to inspect supporting source passages)</h2>
-  <table><thead><tr><th>Candidate</th><th>Monthly</th><th>Annual</th><th>SSO</th><th>MFA</th><th>Refund</th><th>Annual Lock-In</th><th>Decision</th><th>Reason / Remediation</th></tr></thead>
+  <table><thead><tr><th>Candidate</th><th>Effective / mo</th><th>Annual</th><th>SSO</th><th>MFA</th><th>Refund</th><th>Annual Lock-In</th><th>Decision</th><th>Reason / Remediation</th></tr></thead>
   <tbody>${(d.matrix||[]).map((row,idx)=>{const remTxt=Array.isArray(row.remediation)?row.remediation.filter(Boolean).join('; '):(row.remediation||'');return `<tr class="inv-matrix-row ${idx===invSelectedRow?'active-row':''}" data-row="${idx}" style="cursor:pointer;${idx===invSelectedRow?'background:var(--accent-bg)':''}">
    <td><strong>${esc(row.provider)}</strong></td>
-   <td>${row.monthly!==null?esc(moneySym(row.currency))+row.monthly:'—'}</td>
+   <td>${row.price!=null?esc(moneySym(row.currency))+row.price:'—'}</td>
    <td>${row.annual!==null?esc(moneySym(row.currency))+row.annual:'—'}</td>
    <td>${row.sso===true?'✓':row.sso===false?'✕':'?'}</td>
    <td>${row.mfa===true?'✓':row.mfa===false?'✕':'?'}</td>
@@ -1045,7 +1045,7 @@ $('invExportJson').onclick=()=>{
 }
 $('invExportMd').onclick=()=>{
  if(!lastInv)return
- downloadAudit({query:lastInv.query,source:lastInv.documents.map(x=>x.name).join(', '),budget:lastInv.budget,fingerprint:lastInv.documents[0]?.fingerprint||'multi-doc',clausekeep:{status:lastInv.decisionState||lastInv.status,reason:lastInv.reason,tokens:lastInv.metrics?.packetTokens||0,evidence:lastInv.evidence,missing:lastInv.missing,exceptions:lastInv.matrix?.flatMap(m=>m.exceptions||[])||[]},trustReport:{conditionsSatisfied:{met:lastInv.trustIndicators?.requiredConditionsVerified||'0',total:'verified'},resolvedReferences:{resolved:lastInv.trustIndicators?.referencesResolved||'0',total:'resolved'},unresolvedConflicts:lastInv.trustIndicators?.conflictingClaims??0,safetyStatus:lastInv.trustIndicators?.safetyStatus||'0 warnings'}},'markdown')
+ downloadAudit({query:lastInv.query,source:lastInv.documents.map(x=>x.name).join(', '),budget:lastInv.budget,fingerprint:lastInv.documents[0]?.fingerprint||'multi-doc',clausekeep:{status:lastInv.decisionState||lastInv.status,reason:lastInv.reason,tokens:lastInv.metrics?.packetTokens||0,evidence:lastInv.evidence,missing:lastInv.missing,exceptions:lastInv.matrix?.flatMap(m=>m.exceptions||[])||[]},trustReport:{conditionsSatisfied:{met:+lastInv.trustIndicators.requiredConditionsVerified.split('/')[0],total:+lastInv.trustIndicators.requiredConditionsVerified.split('/')[1]},resolvedReferences:{resolved:+lastInv.trustIndicators.referencesResolved.split('/')[0],total:+lastInv.trustIndicators.referencesResolved.split('/')[1]},unresolvedConflicts:lastInv.trustIndicators?.conflictingClaims??0,safetyStatus:lastInv.trustIndicators?.safetyStatus||'0 warnings'}},'markdown')
 }
 
 // Full In-Depth Interactive Tour Guide (16 Features with Auto-Navigate + Element Highlight)
