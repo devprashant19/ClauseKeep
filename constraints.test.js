@@ -213,3 +213,8 @@ test('scoped exclusions do not erase base refund terms',()=>{
  assert.equal(parseOfferText('Standard','30-day refund. Hardware add-ons are non-refundable.').refundDays,30)
  assert.equal(parseOfferText('Basic','No refunds.').refundDays,0)
 })
+
+test('warranty requests require sufficient documented years',()=>{
+ const rows=['1-year limited warranty','3-year coverage','warranty'].map(t=>({...parseOfferText('Plan','Costs $9/month. '+t),missing:[],evidence:[]}))
+ assert.deepEqual(evaluateConditionalOffers(rows,interpretQuery('Find warranty under $20 with 3-year coverage')).map(r=>r.decision),['REJECTED','ELIGIBLE','NEEDS_EVIDENCE'])
+})

@@ -321,6 +321,7 @@ export function interpretQuery(query,opts={}){
  const booleanAst=allNodes.length?{allOf:allNodes}:null
 
  const seatMatch=q.match(/\b(\d+)\s+(?:seats?|users?|members?|licenses?)\b/i)
+ const coverage=q.match(/\b(\d+)[- ]year(?:s)?\s+(?:limited\s+)?(?:coverage|warranty)/i)
  const refundMatch=q.match(/\b(?:at least|min(?:imum)?|>=)?\s*(\d+)[- ]day\s+refund\b/i)
  const uptimeMatch=q.match(/\b(\d{2,3}(?:\.\d+)?)\s*%\s*(?:sla|uptime)\b/i)
  const noHiddenFees=/\b(?:no|without|avoid)\s+(?:hidden|setup|onboarding)\s+fees?\b/i.test(q)
@@ -393,6 +394,7 @@ export function interpretQuery(query,opts={}){
   minRefundDays:refundMatch?Number(refundMatch[1]):null,
   minUptimePct:uptimeMatch?Number(uptimeMatch[1]):null,
   noHiddenFees,
+  coverageYears:coverage?Number(coverage[1]):null,
   invalidReason:contradictionReasons.join(' ')||null,
   isAmbiguous,
   structured,
@@ -487,6 +489,7 @@ export function parseOfferText(name,text){
   introPrice:introM?Number(introM[2]):null,
   renewalPrice:renewM?Number(renewM[2]):null,
   hasHiddenFee:Boolean(hiddenFeeM)||/\bextra\s+fee\b|\bsetup\s+fee\b/i.test(text),
+  coverageYears:Number(text.match(/\b(\d+)[- ]years?\s+(?:limited\s+)?(?:coverage|warranty)/i)?.[1])||null,
   refundDays:noRefund?0:(refundM?Number(refundM[1]):null),
   uptimePct:uptimeM?Number(uptimeM[1]):null,
   annualRequired:annualOnly,
@@ -617,6 +620,10 @@ export function evaluateConditionalOffers(candidates,constraints){
   if(decision==='ELIGIBLE'&&constraints.noHiddenFees&&c.hasHiddenFee){
    decision='REJECTED'
    reasons.push('Includes setup/activation fee')
+  }
+  if(decision==='ELIGIBLE'&&constraints.coverageYears){
+   if(!c.coverageYears){decision='NEEDS_EVIDENCE';reasons.push('Coverage term unknown')}
+   else if(c.coverageYears<constraints.coverageYears){decision='REJECTED';reasons.push('Coverage is only '+c.coverageYears+' years')}
   }
   if(decision==='ELIGIBLE'&&constraints.minRefundDays!==null&&constraints.minRefundDays!==undefined){
    if(c.refundDays===null){decision='NEEDS_EVIDENCE';reasons.push('Missing refund window evidence')}
