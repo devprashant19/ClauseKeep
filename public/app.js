@@ -642,7 +642,7 @@ async function loadProduckIntel(){
   ${proof.repeatedRuns?.length?`<table style="margin-top:12px"><thead><tr><th>Replay Run</th><th>Latency</th><th>RPCs</th><th>Status</th><th>Fingerprint Match</th></tr></thead><tbody>${proof.repeatedRuns.map(r=>`<tr><td>#${r.run}</td><td>${r.replayMs} ms</td><td>${r.rpcCount}</td><td>${esc(r.status)}</td><td>${r.fingerprintMatch?'✓':'✕'}</td></tr>`).join('')}</tbody></table>`:''}
  </article>`:''
  const liveReplayHtml=rt.recentReplays?.length?`<article class="scroll"><h2>Live Container Replay Log</h2><table><thead><tr><th>Time</th><th>Recipe</th><th>Cold</th><th>Replay</th><th>Lift</th><th>RPCs</th></tr></thead><tbody>${rt.recentReplays.map(r=>`<tr><td>${esc(r.ts)}</td><td>${esc(r.recipeId)}</td><td>${r.coldMs} ms</td><td>${r.replayMs} ms</td><td>${r.latencyLiftPct}%</td><td>${r.rpcCold}→${r.rpcReplay}</td></tr>`).join('')}</tbody></table></article>`:''
- $('produckIntelOut').innerHTML=`<article class="hero"><small>RUNTIME PRODUCK MCP ROUTER · ${esc(d.endpoint)}</small><h2>${d.configured?'Secret Manager / Demo Key Configured':'Bring-Your-Own Header Key Mode'}</h2>${metrics([['Total live runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Replay runs / RPCs saved',rt.replayRuns+' / '+rt.rpcSaved],['Runtime lift',rt.reuseLiftPct!==null?rt.reuseLiftPct+'%':'—']])}<div class="row actions" style="margin-top:14px"><button type="button" id="runLiveReplayBtn" class="primary">Run Live Cold + Replay Check ↗</button><small id="liveReplayMsg" style="color:#c4d8cf"></small></div></article>
+ $('produckIntelOut').innerHTML=`<article class="hero"><small>RUNTIME PRODUCK MCP ROUTER · ${esc(d.endpoint)}</small><h2>${d.configured?'Secret Manager / Demo Key Configured':'Bring-Your-Own Header Key Mode'}</h2>${metrics([['Total live runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Replay runs / RPCs saved',rt.replayRuns+' / '+rt.rpcSaved],['Runtime lift',rt.reuseLiftPct!==null?rt.reuseLiftPct+'%':'No live samples']])}<div class="row actions" style="margin-top:14px"><button type="button" id="runLiveReplayBtn" class="primary">Run Live Cold + Replay Check ↗</button><small id="liveReplayMsg" style="color:#c4d8cf"></small></div></article>
  ${devHtml}
  ${proofHtml}
  ${liveReplayHtml}
@@ -1363,3 +1363,24 @@ if(qp.has('q')||qp.has('mode')){
  invDocs=INV_PRESET.map(x=>({...x}))
  runInvestigation()
 }
+
+let healthRun=0
+async function refreshHealth(){
+ const run=++healthRun
+ let label='Offline'
+ if(navigator.onLine){
+  try{
+   const res=await fetch('/ready',{cache:'no-store',signal:AbortSignal.timeout(5000)})
+   label=res.ok&&(await res.json()).ok?'Online':'Unavailable'
+  }catch{label='Unavailable'}
+ }
+ if(run!==healthRun)return
+ const badge=$('serviceHealth')
+ badge.textContent='● '+label
+ badge.style.color=label==='Online'?'':'#ffc48b'
+}
+window.addEventListener('online',refreshHealth)
+window.addEventListener('offline',refreshHealth)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshHealth()})
+setInterval(()=>{if(!document.hidden)refreshHealth()},60000)
+refreshHealth()

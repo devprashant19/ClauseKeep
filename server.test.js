@@ -134,3 +134,10 @@ test('dashboard read throttle leaves interactive API capacity available',async t
  assert.equal(action.status,200)
  await action.text()
 })
+
+test('a fresh instance never reports historical replay lift as live',async()=>{
+ const {getProduckTelemetry}=await import('./produck.js')
+ const telemetry=getProduckTelemetry()
+ const rt=Object.values(telemetry).find(v=>v?.recentReplays)
+ if(!rt.recentReplays.length)assert.equal(rt.reuseLiftPct,null)
+})

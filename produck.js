@@ -32,11 +32,11 @@ const verifiedRecipes=new Map()
 export function getProduckTelemetry(){
  const avgColdMs=runtimeStats.recentReplays.length
   ?Math.round(runtimeStats.recentReplays.reduce((s,r)=>s+r.coldMs,0)/runtimeStats.recentReplays.length)
-  :verifiedReplayProof?.coldMs??null
+  :null
  const avgReplayMs=runtimeStats.recentReplays.length
   ?Math.round(runtimeStats.recentReplays.reduce((s,r)=>s+r.replayMs,0)/runtimeStats.recentReplays.length)
-  :verifiedReplayProof?.replayMs??null
- const reuseLiftPct=avgColdMs&&avgReplayMs&&avgColdMs>0?Math.round((1-avgReplayMs/avgColdMs)*100):verifiedReplayProof?.latencyLiftPct??null
+  :null
+ const reuseLiftPct=avgColdMs&&avgReplayMs&&avgColdMs>0?Math.round((1-avgReplayMs/avgColdMs)*100):null
  return {
   endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,
   configured:Boolean((process.env.K_SERVICE||process.env.NODE_ENV==='production'?process.env.CLAUSEKEEP_DEMO_SECRET:process.env.PRODUCK_API_KEY)||process.env.CLAUSEKEEP_DEMO_SECRET),
