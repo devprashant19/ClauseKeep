@@ -950,18 +950,35 @@ async function runInvestigation(){
  }catch(e){if(id!==invRunId)return;$('invOut').innerHTML=`<article><p>${esc(e.message)}</p></article>`}
 }
 $('invLoadPreset').onclick=()=>{invDocs=INV_PRESET.map(x=>({...x}));invExcludedIds=[];runInvestigation()}
-$('invReset').onclick=()=>{invDocs=INV_PRESET.map(x=>({...x}));invExcludedIds=[];$('invQuery').value='Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment';runInvestigation()}
+$('invReset').onclick=()=>{$('invSort').selectedIndex=0;$('invBudget').value=$('invBudget').defaultValue||'1024';invDocs=INV_PRESET.map(x=>({...x}));invExcludedIds=[];$('invQuery').value='Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment';runInvestigation()}
 $('invRun').onclick=runInvestigation
 $('invSort').onchange=runInvestigation
 $('invBudget').onchange=runInvestigation
 $('invRestoreNodes').onclick=()=>{invExcludedIds=[];runInvestigation()}
 $('invChips').querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{
  const chip=b.dataset.chip,cur=$('invQuery').value.trim()
- if(!cur.toLowerCase().includes(chip.toLowerCase()))$('invQuery').value=cur+' '+chip
+ const idx=cur.toLowerCase().indexOf(chip.toLowerCase())
+ let next=idx>=0?cur.slice(0,idx)+cur.slice(idx+chip.length):cur
+ if(idx<0){
+  if(chip.startsWith('between')||chip.startsWith('under'))next=next.replace(/under \$30\b|between \$15 and \$35\b/ig,'')
+  if(chip==='with either SSO or MFA')next=next.replace(/with SSO, MFA,?/i,'')
+  next+=' '+chip
+ }
+ $('invQuery').value=next.replace(/\s+,/g,',').replace(/,\s*,/g,',').replace(/,?\s+and\s*$/i,'').replace(/\s+/g,' ').trim()
  runInvestigation()
 })
-$('invFiles').onchange=async e=>{
- for(const f of Array.from(e.target.files||[])){
+const upload=$('invFiles').closest('label')
+upload.ondragover=e=>e.preventDefault()
+upload.ondrop=e=>{e.preventDefault();addInvestigationFiles([...e.dataTransfer.files])}
+$('invFiles').onchange=e=>{addInvestigationFiles([...e.target.files]);e.target.value=''}
+async function addInvestigationFiles(files){
+ if(!files.length)return
+ if(invDocs.length+files.length>12||files.some(f=>f.size>(/\.pdf$/i.test(f.name)?300000:400000)||!(/\.(?:html?|md|txt|pdf|csv)$/i.test(f.name)))){
+  $('invOut').textContent='Use up to 12 HTML, Markdown, CSV, text or PDF files. Maximum 300 KB per PDF or 400 KB per text file.'
+  return
+ }
+ invExcludedIds=[]
+ for(const f of files){
   const isPdf=/\.pdf$/i.test(f.name)
   const content=await new Promise(res=>{
    const r=new FileReader()
