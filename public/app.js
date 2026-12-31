@@ -31,7 +31,13 @@ document.addEventListener('keydown',e=>{
  }
 })
 
+$('menuBtn').onclick=()=>{
+ const open=$('navigation').classList.toggle('expanded')
+ $('menuBtn').setAttribute('aria-expanded',String(open))
+}
 function showView(view,guided=false){
+ $('navigation').classList.remove('expanded')
+ $('menuBtn').setAttribute('aria-expanded','false')
  clearTourSpotlight()
  if(!guided){
   activeFeatureIdx=-1
@@ -957,6 +963,7 @@ function renderInvestigation(d){
   ${renderDepSvg(d.dependencyGraph,d.auditEvidence||d.evidence,invExcludedIds)}
   <div style="margin-top:12px">${(d.auditEvidence||d.evidence||[]).filter(n=>!selectedEvIds.size||selectedEvIds.has(n.id)).map(n=>`<div class="span-row ${selectedEvIds.has(n.id)?'hl-primary':n.kind==='note'?'hl-note':''}"><div><small>${esc(n.id)} · ${esc(n.docName||n.kind)} · ${d.packet?.evidence?.some(e=>e.id===n.id)?"In packet":"Audit only"}${n.pageNumber?' · p.'+n.pageNumber:''}${n.section?' · '+esc(n.section):''}</small><div>${esc(n.text)}</div></div><button type="button" class="inv-rm-ev" data-id="${esc(n.id)}">Remove ✕</button></div>`).join('')}</div></article>`
 
+ document.querySelectorAll('.inv-matrix-row td').forEach(td=>td.dataset.label=td.closest('table').tHead.rows[0].cells[td.cellIndex].textContent)
  document.querySelectorAll('.inv-matrix-row').forEach(tr=>tr.onclick=()=>{invSelectedRow=+tr.dataset.row;renderInvestigation(lastInv);$("candidateSources").focus();$("candidateSources").scrollIntoView({block:"start"})})
  document.querySelectorAll('.svg-node,.inv-matrix-row').forEach(el=>{
   el.tabIndex=0

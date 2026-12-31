@@ -201,3 +201,26 @@ body.tour-running{padding-bottom:60vh}
 .tour-dock{max-height:50dvh;overflow:auto;overscroll-behavior:contain}
 .tour-dock .actions{position:sticky;bottom:0;background:var(--surface);padding-block:4px}
 .tour-dock .actions button{font-size:12px;padding:7px 9px}
+
+#menuBtn{display:none;color:#bcf8dd;border-color:#527468}
+#candidateSources{scroll-margin-top:18px}
+@media(max-width:1050px){
+ #menuBtn{display:block}
+ .sidebar:not(.expanded){display:none}
+ .shell{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:680px){
+ .hdr-actions{justify-content:space-between;width:100%;gap:4px}
+ .hdr-actions button,.hdr-actions a{font-size:12px;padding:7px 5px}
+ #investigationView .intro h1{font-size:28px;line-height:1.1;letter-spacing:-.8px}
+ #investigationView .intro .tag{display:none}
+ #investigationView>article:has(#invQuery){display:flex;flex-direction:column}
+ #investigationView .search{order:-1;margin:0 0 14px!important;flex-wrap:wrap}
+ #invQuery{flex:1 0 100%;padding:6px}
+ #invRun{width:100%}
+ #invOut table:has(.inv-matrix-row),#invOut tbody:has(.inv-matrix-row){display:block;min-width:0;width:100%}
+ #invOut table:has(.inv-matrix-row) thead{display:none}
+ .inv-matrix-row{display:block;border:1px solid var(--line);border-radius:12px;margin-bottom:12px;padding:8px}
+ .inv-matrix-row td{display:grid;grid-template-columns:38% 1fr;gap:8px;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:7px}
+ .inv-matrix-row td:before{content:attr(data-label);font-weight:600}
+}

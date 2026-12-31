@@ -12,6 +12,7 @@
 <header>
  <div class="wrap bar">
   <strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong>
+  <button type="button" id="menuBtn" aria-controls="navigation" aria-expanded="false">☰ Menu</button>
   <span class="subhead">Search Engine for Agents <span id="serviceHealth" role="status" class="online-dot">Checking…</span></span>
   <span class="row hdr-actions">
    <button id="tourLaunchBtn" type="button">▶ Full Tour Guide</button>
@@ -23,7 +24,7 @@
 </header>
 
 <div class="wrap shell">
- <aside class="sidebar" aria-label="Primary navigation">
+ <aside id="navigation" class="sidebar" aria-label="Primary navigation">
   <div class="nav-group">
    <small>WORKSPACE</small>
    <button data-view="investigation" class="on" type="button">Investigation</button>
@@ -53,8 +54,8 @@
   <section id="investigationView">
    <div class="row intro">
     <div>
-     <h1>Multi-Document Agent Investigation</h1>
-     <p class="sub">Upload unfamiliar PDFs, HTML, Markdown, CSVs, or public HTTPS URLs. ClauseKeep resolves cross-document entities, exceptions, contradictions, and dependency lineage before acting.</p>
+     <h1>Search that catches hidden conditions</h1>
+     <p class="sub">Ask a question across documents. See which plans qualify, which terms rule them out, and the exact passages behind each decision.</p>
     </div>
     <span class="tag safe">Press / to focus · Click matrix row to inspect evidence</span>
    </div>
@@ -73,7 +74,7 @@
 
     <div class="search" style="border:1px solid var(--line);border-radius:12px;margin-top:10px">
      <span aria-hidden="true">⌕</span>
-     <input id="invQuery" type="text" maxlength="240" value="Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment">
+     <input aria-label="Investigation question" id="invQuery" type="text" maxlength="240" value="Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment">
      <button type="button" id="invRun" class="primary">Investigate ↗</button>
     </div>
     <div class="presets" id="invChips" style="margin-top:10px">
