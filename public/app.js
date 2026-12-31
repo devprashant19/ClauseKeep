@@ -118,7 +118,7 @@ $('reset').onclick=$('demo').onclick=()=>{activeByoe=null;restore(initial)}
 $('live').onclick=()=>{activeByoe=null;restore({...initial,mode:'live',site:'',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})}
 $('produckBtn').onclick=()=>{activeByoe=null;restore({...initial,mode:'produck',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})}
 
-const tourSteps=[
+const explorerSteps=[
  ['1. Headline trap ($9* vs $15)',{...initial}],
  ['2. Removed note / budget refusal',{...initial,change:'missing'}],
  ['3. Live Vite 6 vs 7 / Cloudflare',{...initial,mode:'live',site:'Cloudflare',planTier:'paid',query:'CPU time per HTTP request'}],
@@ -126,7 +126,7 @@ const tourSteps=[
 ]
 $('tour').replaceChildren(
  Object.assign(document.createElement('small'),{textContent:'Guided demo:'}),
- ...tourSteps.map(([label,cfg],i)=>{
+ ...explorerSteps.map(([label,cfg],i)=>{
   const b=document.createElement('button')
   b.type='button'
   b.textContent=label
@@ -1273,16 +1273,16 @@ function highlightTourTarget(selector){
   clearTimeout(tourDelay)
   tourDelay=setTimeout(place,90)
  })
- tourObserver.observe($(TOUR_FEATURES[activeFeatureIdx].view+'View'),{childList:true,subtree:true})
+ tourObserver.observe($(tourSteps[activeFeatureIdx].view+'View'),{childList:true,subtree:true})
 }
 
 function renderTourDock(){
  const dock=$('tourDock')
- if(activeFeatureIdx<0||activeFeatureIdx>=TOUR_FEATURES.length){dock.hidden=true;return}
- const f=TOUR_FEATURES[activeFeatureIdx]
+ if(activeFeatureIdx<0||activeFeatureIdx>=tourSteps.length){dock.hidden=true;return}
+ const f=tourSteps[activeFeatureIdx]
  dock.hidden=false
  dock.innerHTML=`<div class="dock-head">
-   <span class="tag safe">FEATURE ${activeFeatureIdx+1} OF ${TOUR_FEATURES.length} · ${esc(f.badge)}</span>
+   <span class="tag safe">${tourSteps===TOUR_FEATURES?'FEATURE':'DEMO'} ${activeFeatureIdx+1} OF ${tourSteps.length} · ${esc(f.badge)}</span>
    <button type="button" id="dockClose" style="padding:3px 9px;font-size:12px">✕ Close</button>
   </div>
   <h3>${esc(f.title)}</h3>
@@ -1291,20 +1291,40 @@ function renderTourDock(){
    <button type="button" id="dockPrev" ${activeFeatureIdx===0?'disabled':''}>← Prev</button>
    <button type="button" id="dockFocus">✦ Highlight Target</button>
    <button type="button" id="dockList">☰ All ${TOUR_FEATURES.length}</button>
-   <button type="button" id="dockNext" class="primary">${activeFeatureIdx===TOUR_FEATURES.length-1?'Finish Tour ✓':'Next →'}</button>
+   <button type="button" id="dockNext" class="primary">${activeFeatureIdx===tourSteps.length-1?'Finish Tour ✓':'Next →'}</button>
   </div>`
  $('dockClose').onclick=()=>{activeFeatureIdx=-1;clearTourSpotlight();dock.hidden=true}
- $('dockPrev').onclick=()=>{if(activeFeatureIdx>0)launchTourFeature(activeFeatureIdx-1)}
+ $('dockPrev').onclick=()=>{if(activeFeatureIdx>0)launchTourFeature(activeFeatureIdx-1,tourSteps)}
  $('dockNext').onclick=()=>{
-  if(activeFeatureIdx<TOUR_FEATURES.length-1)launchTourFeature(activeFeatureIdx+1)
+  if(activeFeatureIdx<tourSteps.length-1)launchTourFeature(activeFeatureIdx+1,tourSteps)
   else{showView('tourGuide');$('tourGuideView').scrollIntoView()}
  }
  $('dockFocus').onclick=()=>highlightTourTarget(f.target)
  $('dockList').onclick=()=>{showView('tourGuide');$('tourGuideOut').scrollIntoView()}
 }
 
-function launchTourFeature(idx){
- const f=TOUR_FEATURES[idx]
+let tourSteps=TOUR_FEATURES
+function judgeChallenge(){
+ chExcludedIds=[]
+ $('chFormat').value='fixture'
+ $('chFormat').onchange()
+ $('chQuery').value='Starter monthly price'
+ $('chLimit').value='10'
+ $('chBilling').value='monthly'
+ $('chBudget').value='256'
+ runChallenge()
+}
+const judgeSteps=[
+ {view:'challenge',target:'#chOut .pair > div:first-child',badge:'THE TRAP',title:'Would you approve $9?',solves:'A $10 monthly cap looks easy to meet when only the headline is retrieved.',tryIt:'Read the missed clause, then compare the second decision.',setup:judgeChallenge},
+ {view:'challenge',target:'#chOut .pair > div:nth-child(2)',badge:'THE DECISION',title:'Check the billing period',solves:'The discounted rate requires annual billing. Monthly service costs $15.',tryIt:'Compare the verdicts under the same 256-token budget.'},
+ {view:'challenge',target:'#chOut .lineage-list',badge:'THE PROOF',title:'Follow the footnote',solves:'The price depends on another passage.',tryIt:'Remove the governing note below to test what happens without it.'},
+ {...TOUR_FEATURES[13],title:'Check for stale evidence',solves:'A changed price can invalidate an earlier decision.'},
+ {...TOUR_FEATURES[12],title:'Measure false approvals',solves:'The labeled test suite makes failures visible. It does not guarantee performance on new documents.'}
+]
+$('judgeDemo').onclick=()=>launchTourFeature(0,judgeSteps)
+function launchTourFeature(idx,steps=TOUR_FEATURES){
+ tourSteps=steps
+ const f=steps[idx]
  if(!f)return
  activeFeatureIdx=idx
  showView(f.view,true)

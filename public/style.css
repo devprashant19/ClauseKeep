@@ -224,3 +224,8 @@ body.tour-running{padding-bottom:60vh}
  .inv-matrix-row td{display:grid;grid-template-columns:38% 1fr;gap:8px;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:7px}
  .inv-matrix-row td:before{content:attr(data-label);font-weight:600}
 }
+
+#investigationView .intro>div:first-child{flex:1;min-width:0}
+.judgeIntro{display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);padding:16px;border-radius:16px;border-left:4px solid #32ad85}
+.judgeIntro strong{font-size:19px;letter-spacing:-.4px}
+@media(max-width:680px){.judgeIntro{width:100%;padding:12px}}
