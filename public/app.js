@@ -846,7 +846,7 @@ function renderInvDocCards(indexedDocs){
  const cards=indexedDocs?.length?indexedDocs:invDocs.map(d=>({name:d.name,format:d.format,extractionStatus:'queued',passageCount:'—'}))
  $('invDocCards').innerHTML=cards.map((d,idx)=>`<div class="doc-card"><div class="row"><strong>${esc(d.name)}</strong><span class="tag safe">${esc((d.format||'doc').toUpperCase())}</span></div><small>${esc(d.extractionStatus||'indexed')}${d.totalPages?' · '+d.totalPages+'p':''} · ${d.passageCount??'—'} spans${d.fingerprint?' · '+esc(d.fingerprint):''}</small>${d.warnings?.length?`<small class="tag warn">${esc(d.warnings.join('; '))}</small>`:''}<button type="button" class="inv-rm-doc" data-idx="${idx}" style="margin-top:6px;padding:3px 8px;font-size:.75rem">Remove doc</button></div>`).join('')
  document.querySelectorAll('.inv-rm-doc').forEach(b=>b.onclick=()=>{
-  invDocs.splice(+b.dataset.idx,1)
+  invDocs.splice(+b.dataset.idx,1);invExcludedIds=[];lastInv=null;invRunId++
   if(invDocs.length)runInvestigation()
   else{renderInvDocCards([]);$('invOut').innerHTML='<article><p>Upload a document or click Load 3-Doc SaaS Demo above.</p></article>'}
  })
@@ -855,16 +855,17 @@ function renderInvDocCards(indexedDocs){
 function renderDepSvg(graph,evidence,excludedIds){
  if(!graph?.nodes?.length)return '<p class="sub">No dependency nodes extracted yet.</p>'
  const recNode=graph.nodes.find(n=>n.kind==='recommendation'||n.kind==='decision')||graph.nodes[0]
- const leaves=graph.nodes.filter(n=>n!==recNode).slice(0,12)
+ const sourceIds=new Set(evidence.map(n=>n.id))
+ const leaves=graph.nodes.filter(n=>sourceIds.has(n.id)&&!excludedIds.includes(n.id)).slice(0,12)
  const w=Math.max(760,leaves.length*145),h=240
  const leafEls=leaves.map((n,i)=>{
   const x=75+i*Math.floor((w-150)/Math.max(1,leaves.length-1)),y=168
   const fill=n.kind==='note'?'#f5c542':n.kind==='conflict'||n.kind==='missing'?'#ef4444':'#00d484'
   const shortTxt=String(n.label||'').replace(/^\[[^\]]*\]\s*/,'').slice(0,18)
   return `<line x1="${Math.floor(w/2)}" y1="48" x2="${x}" y2="${y-22}" stroke="var(--line)" stroke-width="1.5"/>
-   <g class="svg-node" data-id="${esc(n.id)}" style="cursor:pointer"><title>${esc(n.label)}</title><rect x="${x-62}" y="${y-22}" width="124" height="44" rx="10" fill="var(--bg)" stroke="${fill}" stroke-width="2"/><text x="${x}" y="${y-4}" text-anchor="middle" fill="var(--muted)" font-size="10">${esc((n.docName||n.id)+' · '+n.kind).slice(0,22)}</text><text x="${x}" y="${y+12}" text-anchor="middle" fill="var(--ink)" font-size="11">${esc(shortTxt)}</text></g>`
+   <g class="svg-node" role="button" tabindex="0" aria-label="Remove evidence: ${esc(n.label)}" data-id="${esc(n.id)}" style="cursor:pointer"><title>${esc(n.label)}</title><rect x="${x-62}" y="${y-22}" width="124" height="44" rx="10" fill="var(--bg)" stroke="${fill}" stroke-width="2"/><text x="${x}" y="${y-4}" text-anchor="middle" fill="var(--muted)" font-size="10">${esc((n.docName||n.id)+' · '+n.kind).slice(0,22)}</text><text x="${x}" y="${y+12}" text-anchor="middle" fill="var(--ink)" font-size="11">${esc(shortTxt)}</text></g>`
  }).join('')
- return `<div class="scroll"><svg class="dep-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Evidence dependency graph">
+ return `<div class="scroll"><svg class="dep-svg" style="min-width:${w}px" viewBox="0 0 ${w} ${h}" role="group" aria-label="Evidence dependency graph">
   <rect x="${Math.floor(w/2)-110}" y="14" width="220" height="36" rx="10" fill="#102a22" stroke="#00d484" stroke-width="2"/>
   <text x="${Math.floor(w/2)}" y="37" text-anchor="middle" fill="#ecf3f0" font-size="12" font-weight="700">${esc((recNode.label||'Decision').slice(0,30))}</text>
   ${leafEls}
@@ -916,13 +917,20 @@ function renderInvestigation(d){
   <div style="margin-top:12px">${(d.evidence||[]).map(n=>`<div class="span-row ${selectedEvIds.has(n.id)?'hl-primary':n.kind==='note'?'hl-note':''}"><div><small>${esc(n.id)} · ${esc(n.docName||n.kind)}${n.pageNumber?' · p.'+n.pageNumber:''}${n.section?' · '+esc(n.section):''}</small><div>${esc(n.text)}</div></div><button type="button" class="inv-rm-ev" data-id="${esc(n.id)}">Remove ✕</button></div>`).join('')}</div></article>`
 
  document.querySelectorAll('.inv-matrix-row').forEach(tr=>tr.onclick=()=>{invSelectedRow=+tr.dataset.row;renderInvestigation(lastInv)})
+ document.querySelectorAll('.svg-node,.inv-matrix-row').forEach(el=>{
+  el.tabIndex=0
+  el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}))}}
+ })
  document.querySelectorAll('.inv-rm-ev,.svg-node').forEach(b=>b.onclick=()=>{
   const id=b.dataset.id
   if(id&&!invExcludedIds.includes(id)){invExcludedIds.push(id);runInvestigation()}
  })
 }
 
+let invRunId=0
 async function runInvestigation(){
+ const id=++invRunId
+ lastInv=null
  if(!invDocs.length){renderInvDocCards([]);return}
  $('invOut').innerHTML='<article>Indexing documents, resolving aliases, and evaluating constraints…</article>'
  try{
@@ -935,10 +943,11 @@ async function runInvestigation(){
    excludedNodeIds:[...invExcludedIds]
   })})
   const d=await resp.json()
+  if(id!==invRunId)return
   if(!resp.ok)throw Error(d.error||'Investigation failed')
   invSelectedRow=0
   renderInvestigation(d)
- }catch(e){$('invOut').innerHTML=`<article><p>${esc(e.message)}</p></article>`}
+ }catch(e){if(id!==invRunId)return;$('invOut').innerHTML=`<article><p>${esc(e.message)}</p></article>`}
 }
 $('invLoadPreset').onclick=()=>{invDocs=INV_PRESET.map(x=>({...x}));invExcludedIds=[];runInvestigation()}
 $('invReset').onclick=()=>{invDocs=INV_PRESET.map(x=>({...x}));invExcludedIds=[];$('invQuery').value='Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment';runInvestigation()}
