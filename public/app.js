@@ -633,7 +633,7 @@ async function loadProduckIntel(){
     ['Saved workflows',dh.personalWorkflowsCount],
     ['Matching network services',dh.networkServicesMatched]
    ])}
-   <details><summary>Why replay is pending</summary><p>One session could not be mapped and a prior task reported an error. No saved variant was available for the before, phase and completion checks.</p></details>`:''}
+   <details><summary>Why replay is pending</summary><p>The last QA save attempt could not open Produck’s interactive approval. The local journey list was empty at release review. No variant was available for the before, phase and completion checks. The recorded API replay below measures a different workflow.</p></details>`:''}
  </article>`
  const proofHtml=proof?`<article>
   <div class="row"><h2>Recorded API replay (n=${proof.replaySampleCount||1} · ${esc(proof.gitCommit)})</h2><span class="tag safe">${esc(proof.replayStatus)} · ${proof.rpcCold} → ${proof.rpcReplay} RPC</span></div>
