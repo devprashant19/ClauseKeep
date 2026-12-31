@@ -1416,3 +1416,80 @@ window.addEventListener('offline',refreshHealth)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshHealth()})
 setInterval(()=>{if(!document.hidden)refreshHealth()},60000)
 refreshHealth()
+
+function workspaceSnapshot(){
+ if(!invDocs.length)throw Error('Add a document first.')
+ return {version:1,documents:structuredClone(invDocs),query:$('invQuery').value,budget:+$('invBudget').value,sortBy:$('invSort').value,excludedNodeIds:[...invExcludedIds]}
+}
+function stageWorkspace(w){
+ const ok=w?.version===1&&Array.isArray(w.documents)&&w.documents.length>0&&w.documents.length<=12&&
+  w.documents.every(d=>typeof d?.name==='string'&&d.name.length<=120&&(['html','pdf','text','csv','markdown'].includes(d.format)?typeof d.content==='string'&&d.content.length<=400000:d.format==='url'&&typeof d.url==='string'&&/^https:\/\//i.test(d.url)&&d.url.length<=500))&&
+  typeof w.query==='string'&&w.query.length<=240&&[64,128,256,512,1024,2048].includes(w.budget)&&
+  [...$('invSort').options].some(o=>o.value===w.sortBy)&&Array.isArray(w.excludedNodeIds)&&w.excludedNodeIds.length<=60&&w.excludedNodeIds.every(id=>typeof id==='string'&&id.length<=48)
+ if(!ok)throw Error('Invalid workspace file. The current workspace is unchanged.')
+ invRunId++
+ invDocs=w.documents.map(d=>({name:d.name,format:d.format,...(d.format==='url'?{url:d.url}:{content:d.content})}))
+ invExcludedIds=w.excludedNodeIds
+ lastInv=null
+ $('invQuery').value=w.query
+ $('invBudget').value=w.budget
+ $('invSort').value=w.sortBy
+ $('invRestoreNodes').hidden=!invExcludedIds.length
+ renderInvDocCards([])
+ $('invOut').textContent='Workspace restored. Review the sources above and select Investigate to refresh the evidence.'
+}
+async function workspaceStore(action,value){
+ const db=await new Promise((resolve,reject)=>{
+  const req=indexedDB.open('clausekeep-workspaces',1)
+  req.onupgradeneeded=()=>req.result.createObjectStore('copies',{autoIncrement:true})
+  req.onerror=()=>reject(req.error)
+  req.onsuccess=()=>resolve(req.result)
+ })
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction('copies',['add','delete'].includes(action)?'readwrite':'readonly')
+  const store=tx.objectStore('copies')
+  const req=action==='getAllKeys'?store.getAllKeys():store[action](value)
+  tx.oncomplete=()=>resolve(req.result)
+  tx.onabort=()=>reject(tx.error)
+ })}finally{db.close()}
+}
+async function listCopies(){
+ const ids=await workspaceStore('getAllKeys')
+ $('wsList').replaceChildren(...ids.reverse().map(id=>new Option('Workspace #'+id,id)))
+ $('wsOpen').disabled=$('wsDelete').disabled=!ids.length
+}
+function workspaceAction(fn){
+ return async()=>{try{$('wsMessage').textContent=await fn()}catch(e){$('wsMessage').textContent=e.name==='Error'?e.message:'Unable to complete this action. Check the file or browser storage permissions.'}}
+}
+$('workspacePanel').ontoggle=workspaceAction(async()=>{if($('workspacePanel').open)await listCopies();return ''})
+$('wsSave').onclick=workspaceAction(async()=>{
+ const id=await workspaceStore('add',workspaceSnapshot())
+ await listCopies()
+ return 'Saved workspace #'+id+' in this browser.'
+})
+$('wsOpen').onclick=workspaceAction(async()=>{
+ stageWorkspace(await workspaceStore('get',+$('wsList').value))
+ return 'Restored locally. Review the documents before investigating.'
+})
+$('wsDelete').onclick=workspaceAction(async()=>{
+ const id=+$('wsList').value
+ if(!confirm('Delete saved workspace #'+id+' from this browser?'))return 'Kept saved copy.'
+ await workspaceStore('delete',id)
+ await listCopies()
+ return 'Deleted saved copy. Active documents are unchanged.'
+})
+$('wsBackup').onclick=workspaceAction(async()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(workspaceSnapshot())],{type:'application/json'}))
+ a.download='clausekeep-workspace.json'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ return 'Backup prepared. Keep this file private.'
+})
+$('wsImport').onchange=workspaceAction(async()=>{
+ const f=$('wsImport').files[0]
+ $('wsImport').value=''
+ if(!f||f.size>20000000)throw Error('Select a workspace backup under 20 MB.')
+ stageWorkspace(JSON.parse(await f.text()))
+ return 'Imported locally. Review the documents before investigating.'
+})

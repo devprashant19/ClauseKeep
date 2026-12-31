@@ -96,7 +96,7 @@
       </select>
      </label>
      <label>Budget
-      <select id="invBudget"><option>256</option><option>512</option><option selected>1024</option><option>2048</option></select>
+      <select id="invBudget"><option>64</option><option>128</option><option>256</option><option>512</option><option selected>1024</option><option>2048</option></select>
      </label>
      <button type="button" id="invRestoreNodes" hidden>↺ Restore Removed Nodes</button>
      <button type="button" id="invExportMd">Audit Report (.md) ↓</button>
@@ -104,6 +104,14 @@
     </div>
    </article>
 
+   <article>
+    <details id="workspacePanel"><summary>Saved workspaces · on this device</summary>
+     <p class="sub">Save original files and search settings in this browser. Anyone using this browser profile can read them. Clearing site data removes local saves. Backups contain the documents in plain text or base64. Restoring stages the files for review. Investigate sends them to the server and fetches URLs again.</p>
+     <div class="row actions"><button id="wsSave">Save a copy</button><button id="wsBackup">Download backup</button><label class="upload-pill">Import backup<input type="file" id="wsImport" accept=".json"></label></div>
+     <div class="row actions"><select id="wsList" aria-label="Saved workspaces"></select><button id="wsOpen">Restore</button><button id="wsDelete">Delete</button></div>
+     <p id="wsMessage" role="status"></p>
+    </details>
+   </article>
    <div id="invOut"></div>
   </section>
 

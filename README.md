@@ -123,3 +123,7 @@ Observed local test & evaluation outputs (`npm test`, `npm audit --omit=dev`, `e
 ### Tight evidence budgets
 
 If full graph records exceed the requested budget, packet.evidence uses ordered [id, kind, text] tuples. Each tuple preserves the original span verbatim. Check Array.isArray(row) before reading a row or use readEvidence(packet) in engine.js. The full trace keeps dependency links. Only the serialized packet is budgeted. When neither representation fits, no packet is returned.
+
+### Durable workspace copies
+
+Open Saved workspaces under Investigation. Save a copy explicitly to IndexedDB or download a private JSON backup. Restore or import stages files locally. Select Investigate to re-index and refresh URL sources. Copies include the original documents, query, exclusions, sort and budget. They are not encrypted by ClauseKeep. Delete a copy from the same browser profile or clear site data. For API clients, POST the backup's documents array inside a documents object to /api/v1/documents/index to obtain a new private sessionId, or POST the backup directly to /api/v1/investigate. Server sessions remain transient and expire after 15 minutes or a restart.
