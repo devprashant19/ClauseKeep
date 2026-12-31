@@ -31,6 +31,16 @@ function scoreEvidence(retrievedNodes,c){
  return {precision,recall,f1,exceptionRecall}
 }
 
+export function answerCorrect(c,result){
+ if(result.status!==c.expectedDecision)return false
+ if(c.expectedValue!=null&&c.expectedValue!==result.price)return false
+ if(c.expectedDecision!=='MATCH')return true
+ if(!c.expectedOffers)return false
+ const eligible=(result.trace?.matrix??result.matrix??[]).filter(row=>row.decision==='ELIGIBLE')
+ return eligible.length===Object.keys(c.expectedOffers).length&&
+  Object.entries(c.expectedOffers).every(([name,price])=>eligible.some(row=>row.name===name&&row.price===price))
+}
+
 function summarizeRuns(rows){
  const total=rows.length||1
  const decAcc=+(rows.filter(r=>r.decisionCorrect).length/total*100).toFixed(1)
@@ -61,6 +71,7 @@ function summarizeRuns(rows){
  return {
   cases:rows.length,
   decisionAccuracy:decAcc,
+  statusAccuracy:+(100*rows.filter(r=>r.actualDecision===r.expectedDecision).length/total).toFixed(1),
   evidencePrecision:avgPrec,
   evidenceRecall:avgRec,
   evidenceF1:avgF1,
@@ -100,7 +111,7 @@ export function runIndependentEvaluation(budget=512,{split='all'}={}){
    id:c.id,domain:c.domain,split:c.split,query:c.query,
    expectedDecision:c.expectedDecision,
    actualDecision:ck.status,
-   decisionCorrect:ck.status===c.expectedDecision,
+   decisionCorrect:answerCorrect(c,ck),
    packetTokens:ck.packet?ck.minimum:null,
    fullTokens,
    ms:ckMs,
@@ -113,13 +124,14 @@ export function runIndependentEvaluation(budget=512,{split='all'}={}){
   const bmTop=rank(parse(html),c.query)[0]
   const bmEv=bmTop?[bmTop]:[]
   const bmDec=evaluateWindowAgent({nodes:bmEv,query:c.query,budget,source})
+  if(bmDec.tokens>budget){bmDec.status='EXCEEDS_BUDGET';bmDec.tokens=null}
   const bmMs=+(performance.now()-tBm).toFixed(2)
   strategyRows.bm25Top1.push({
    expectedDecision:c.expectedDecision,
    actualDecision:bmDec.status,
-   decisionCorrect:bmDec.status===c.expectedDecision,
+   decisionCorrect:answerCorrect(c,bmDec),
    packetTokens:bmDec.tokens,fullTokens,ms:bmMs,
-   ...scoreEvidence(bmEv,c)
+   ...scoreEvidence(bmDec.tokens!==null?bmEv:[],c)
   })
 
   // 3. Fixed-Window Chunk (capped at exact requested budget)
@@ -131,7 +143,7 @@ export function runIndependentEvaluation(budget=512,{split='all'}={}){
   strategyRows.fixedWindow.push({
    expectedDecision:c.expectedDecision,
    actualDecision:fwDec.status,
-   decisionCorrect:fwDec.status===c.expectedDecision,
+   decisionCorrect:answerCorrect(c,fwDec),
    packetTokens:fwDec.tokens,fullTokens,ms:fwMs,
    ...scoreEvidence(fwEv,c)
   })
@@ -145,7 +157,7 @@ export function runIndependentEvaluation(budget=512,{split='all'}={}){
   strategyRows.fullPage.push({
    expectedDecision:c.expectedDecision,
    actualDecision:fullDec.status,
-   decisionCorrect:fullDec.status===c.expectedDecision,
+   decisionCorrect:answerCorrect(c,fullDec),
    packetTokens:fitsFull?fullTokens:null,fullTokens,ms:fullMs,
    ...scoreEvidence(fitsFull?fullNodes:[],c)
   })

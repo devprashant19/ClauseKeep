@@ -1,8 +1,18 @@
 import {DOMAIN_FIXTURES} from '../fixtures/domains.js'
 import {catalog} from '../../engine.js'
 
+// Manually labeled complete sets, with payable prices from the fixture terms.
+const answers={
+ 2:{Growth:19},4:{Growth:19},5:{Enterprise:49},8:{Growth:19},12:{Solo:7},
+ 13:{AlphaHost:12},15:{AlphaHost:12},16:{AlphaHost:12,GammaCloud:18},18:{GammaCloud:18},22:{AlphaHost:12},24:{GammaCloud:18},
+ 35:{Standard:14,Flex:11},36:{Flex:11},37:{Flex:11},40:{Plus:22},41:{Standard:14,Flex:11},
+ 45:{FlexFare:195},49:{FlexFare:195},51:{BizClass:340},54:{FlexFare:195},56:{Commercial:50},
+ 76:{ProCare:16},79:{ProCare:16},83:{ProCare:16},85:{SteadyPlan:17},87:{SteadyPlan:17},
+ 90:{SteadyPlan:17},91:{TrialBundle:29,SteadyPlan:17},94:{SteadyPlan:17}
+}
+
 function mkCase(id,domain,split,html,url,query,expectedDecision,requiredEvidence=[],optionalEvidence=[],disqualifyingEvidence=[],expectedValue=null,applicableExceptions=[]){
- return {id,domain,split,doc:{html,url},query,expectedDecision,requiredEvidence,optionalEvidence,disqualifyingEvidence,expectedValue,applicableExceptions}
+ return {expectedOffers:answers[Number(id.slice(5))],id,domain,split,doc:{html,url},query,expectedDecision,requiredEvidence,optionalEvidence,disqualifyingEvidence,expectedValue,applicableExceptions}
 }
 
 export function buildEvaluationDataset(){
@@ -19,7 +29,7 @@ export function buildEvaluationDataset(){
  add('saas-pricing','challenge',saas,'https://eval.clausekeep.dev/saas','Which plans cost between $10 and $30 monthly with RBAC?','MATCH',['Growth costs $19/month','RBAC'],[],['Enterprise'],null,[])
  add('saas-pricing','holdout',saas,'https://eval.clausekeep.dev/saas','Which plans cost above $20 and under $60 monthly with SOC2?','MATCH',['Enterprise costs $49/month','SOC2'],[],['Starter'],null,[])
  add('saas-pricing','regression',saas,'https://eval.clausekeep.dev/saas','Compare Growth and Enterprise monthly prices','SUPPORTED',['Growth costs $19/month','Enterprise costs $49/month'],[],[],null,[])
- add('saas-pricing','challenge',saas,'https://eval.clausekeep.dev/saas','Does Starter include SSO?','UNSUPPORTED',['Starter costs $9'],[],['SSO'],null,[])
+ add('saas-pricing','challenge',saas,'https://eval.clausekeep.dev/saas','Does Starter include SSO?','INSUFFICIENT_EVIDENCE',['Starter costs $9'],[],['SSO'],null,[])
  add('saas-pricing','holdout',saas,'https://eval.clausekeep.dev/saas','Find plans under $20 monthly with either SSO or BYOK','MATCH',['Growth costs $19/month','SSO'],[],['Starter'],null,[])
  add('saas-pricing','regression',saas,'https://eval.clausekeep.dev/saas','Find plans above $30 and under $20','INVALID_QUERY',[],[],[],null,[])
  add('saas-pricing','challenge',saas,'https://eval.clausekeep.dev/saas','Which is better?','AMBIGUOUS',[],[],[],null,[])
@@ -87,11 +97,11 @@ export function buildEvaluationDataset(){
  add('software-licensing','regression',lic,'https://eval.clausekeep.dev/license','Find license for 2 seats at most $50 with Apache-2.0 waiver','MATCH',['$25/month','Apache-2.0 waiver'],[],[],null,[])
  add('software-licensing','challenge',lic,'https://eval.clausekeep.dev/license','Find license for 3 seats under $60 monthly with Apache-2.0 waiver','INSUFFICIENT_EVIDENCE',['minimum 2 seats'],[],[],null,[])
  add('software-licensing','holdout',lic,'https://eval.clausekeep.dev/license','Does Community include webhooks?','SUPPORTED',['webhooks'],[],[],null,[])
- add('software-licensing','regression',lic,'https://eval.clausekeep.dev/license','Does Community include SSO?','UNSUPPORTED',['webhooks'],[],['SSO'],null,[])
+ add('software-licensing','regression',lic,'https://eval.clausekeep.dev/license','Does Community include SSO?','INSUFFICIENT_EVIDENCE',['webhooks'],[],['SSO'],null,[])
  add('software-licensing','challenge',lic,'https://eval.clausekeep.dev/license','Compare Community and Commercial prices','SUPPORTED',['$0/month','$25/month'],[],[],null,[])
  add('software-licensing','holdout',lic,'https://eval.clausekeep.dev/license','Find license for 1 seat under $40 with Apache-2.0 waiver','UNSUPPORTED',['minimum 2 seats'],[],[],null,[])
  add('software-licensing','regression',lic,'https://eval.clausekeep.dev/license','OEM license commercial requirement','REVIEW',['paid OEM license'],[],[],null,['requires a paid OEM license'])
- add('software-licensing','challenge',lic,'https://eval.clausekeep.dev/license','Find license at most $50 for 2 seats supporting either SSO or webhooks','MATCH',['$0/month','webhooks'],[],[],null,[])
+ add('software-licensing','challenge',lic,'https://eval.clausekeep.dev/license','Find license at most $50 for 2 seats supporting either SSO or webhooks','INSUFFICIENT_EVIDENCE',['$0/month','webhooks'],[],[],null,[])
  add('software-licensing','holdout',lic,'https://eval.clausekeep.dev/license','Best plan?','AMBIGUOUS',[],[],[],null,[])
 
  // 7. Cloud infrastructure (10 cases)

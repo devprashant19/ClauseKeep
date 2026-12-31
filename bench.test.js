@@ -66,3 +66,13 @@ test('refusals cannot be reported as token savings',()=>{
  assert.equal(large.summary.compressedCases,26)
  assert.ok(small.rows.every(r=>r.returned===null))
 })
+
+import {answerCorrect} from './evaluation/runner.js'
+test('matching status cannot conceal wrong provider, extra candidates or wrong amount',()=>{
+ const c={expectedDecision:'MATCH',expectedOffers:{Pine:40}}
+ const grade=rows=>answerCorrect(c,{status:'MATCH',matrix:rows.map(([name,price])=>({name,price,decision:'ELIGIBLE'}))})
+ assert.equal(grade([['Pine',40]]),true)
+ assert.equal(grade([['Pine',24]]),false)
+ assert.equal(grade([['Elm',40]]),false)
+ assert.equal(grade([['Pine',40],['Elm',40]]),false)
+})
