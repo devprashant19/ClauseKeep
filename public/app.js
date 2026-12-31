@@ -28,6 +28,7 @@ document.addEventListener('keydown',e=>{
 })
 
 function showView(view){
+ document.querySelectorAll('.tour-spotlight').forEach(el=>el.classList.remove('tour-spotlight'))
  for(const v of views){
   const el=$(v+'View')
   if(el)el.hidden=v!==view
@@ -958,20 +959,256 @@ $('invExportMd').onclick=()=>{
  downloadAudit({query:lastInv.query,source:lastInv.documents.map(x=>x.name).join(', '),budget:lastInv.budget,fingerprint:lastInv.documents[0]?.fingerprint||'multi-doc',clausekeep:{status:lastInv.decisionState||lastInv.status,reason:lastInv.reason,tokens:lastInv.metrics?.packetTokens||0,completenessPct:100,evidence:lastInv.evidence,missing:lastInv.missing,exceptions:lastInv.matrix?.flatMap(m=>m.exceptions||[])||[]},trustReport:{conditionsSatisfied:{met:lastInv.trustIndicators?.requiredConditionsVerified||'0',total:'verified'},resolvedReferences:{resolved:lastInv.trustIndicators?.referencesResolved||'0',total:'resolved'},unresolvedConflicts:lastInv.trustIndicators?.conflictingClaims??0,safetyStatus:lastInv.trustIndicators?.safetyStatus||'0 warnings'}},'markdown')
 }
 
-// 7-Scene One-Click Judge Tour
-function renderTourGuide(){
- const scenes=[
-  ['Scene 1 — The Problem','Conventional search extracts a $9 headline and misses an annual-only footnote. Launch Live Agent Challenge to see both agents side by side.',()=>showView('challenge')],
-  ['Scene 2 — The Solution','ClauseKeep follows footnote links and multi-paragraph asides before deciding. Launch Search Battle 2.0 to vary token budget & conditions.',()=>showView('arena')],
-  ['Scene 3 — Interactive Proof','Remove a single clause in Evidence Dependency X-Ray and watch ClauseKeep downgrade its own approval to NEEDS EVIDENCE.',()=>showView('xray')],
-  ['Scene 4 — Real-World Investigation','Flagship multi-document solver across pricing.html + refunds.md + terms.pdf with entity resolution & rankings.',()=>showView('investigation')],
-  ['Scene 5 — Technical Validation','Inspect our 104-case, 10-domain independent Precision / Recall / F1 / False Approval benchmark with zero silent budget increases.',()=>showView('lab')],
-  ['Scene 6 — Produck Integration','Separate Development Harness verification vs. n=3 repeated Cold/Replay runtime Produck telemetry.',()=>showView('produckIntel')],
-  ['Scene 7 — Developer Adoption','Inspect OpenAPI 3.1.0, JSON Evidence Packets, Python/JS/cURL examples, and MCP tool definitions.',()=>showView('dev')]
- ]
- $('tourGuideOut').innerHTML=`<div class="tour-grid">${scenes.map(([t,desc,fn],i)=>`<article><small>SCENE ${i+1} OF 7</small><h2>${esc(t)}</h2><p class="sub">${esc(desc)}</p><button type="button" class="primary tour-jump" data-i="${i}" style="margin-top:12px">Launch Scene ↗</button></article>`).join('')}</div>`
- document.querySelectorAll('.tour-jump').forEach(b=>b.onclick=()=>scenes[+b.dataset.i][2]())
+// Full In-Depth Interactive Tour Guide (14 Features with Auto-Navigate + Element Highlight)
+const TOUR_FEATURES=[
+ {
+  id:'multi-doc',cat:'core',view:'investigation',target:'#invDocCards',
+  badge:'FLAGSHIP · MULTI-DOC SOLVER',
+  title:'1. Multi-Document Agent Investigation',
+  summary:'Upload up to 12 heterogeneous files (HTML, Markdown, CSV, text, PDFs, public HTTPS URLs) into an isolated session workspace.',
+  solves:'Prevents single-page tunnel vision when pricing, refund guarantees, and technical exceptions live across three separate documents.',
+  how:'investigator.js runs parse5/Markdown/CSV/unpdf extraction with conservative entity alias merging (CloudBox Pro ⇄ CloudBox Professional) and WeakMap lineage.',
+  tryIt:'Click any candidate row inside the comparison matrix below to highlight its exact supporting source passages.',
+  setup:()=>{if(!invDocs.length){invDocs=INV_PRESET.map(x=>({...x}))}invExcludedIds=[];runInvestigation()}
+ },
+ {
+  id:'constraints',cat:'core',view:'investigation',target:'#invChips',
+  badge:'ENGINE · CONSTRAINTS & LOGIC',
+  title:'2. Numerical Bounds & Kleene Boolean Constraint Engine',
+  summary:'Interprets strict/inclusive numerical bounds (<, <=, >, >=, between, above..below, ± %), multi-currency ($/€/£/₹), seats, intro vs renewal, and OR/NOT logic.',
+  solves:'Fixes classic agent bugs where "$7/mo" falsely passes "under $7" or missing features trigger false negative rejections.',
+  how:'constraints.js builds a typed AST using Kleene 3-valued logic (unknown != false), flags conflicting bounds as INVALID_QUERY, and detects AMBIGUOUS prompts.',
+  tryIt:'Toggle constraint chips (< $30, $15–$35, SSO or MFA, 30d Refund, No Annual) to watch the matrix re-score live.',
+  setup:()=>{if(!invDocs.length){invDocs=INV_PRESET.map(x=>({...x}))}$('invQuery').value='Find hosting between $15 and $35 monthly with either SSO or MFA and without annual commitment';runInvestigation()}
+ },
+ {
+  id:'pdf-lineage',cat:'core',view:'investigation',target:'#invOut .dep-svg',
+  badge:'EXTRACTION · PDF + SVG GRAPH',
+  title:'3. Production PDF Extraction, Table Understanding & Dependency SVG',
+  summary:'Multi-page Unicode PDF text extraction (unpdf) with OCR warnings, rowspan/colspan table inheritance, and an interactive SVG dependency tree.',
+  solves:'Stops agents from losing multi-column PDF clauses, table headers, or footnotes when serializing evidence.',
+  how:'live.js extracts page-numbered text via unpdf; indexer.js binds row/col/footnote WeakMap lineage without bloating cl100k_base token counts.',
+  tryIt:'Click any leaf box on the SVG graph or passage Remove ✕ button to simulate missing evidence and see the recommendation downgrade.',
+  setup:()=>{if(!invDocs.length||!lastInv){invDocs=INV_PRESET.map(x=>({...x}));runInvestigation()}}
+ },
+ {
+  id:'explain-why',cat:'core',view:'investigation',target:'#invSort',
+  badge:'RANKING · COUNTERFACTUALS',
+  title:'4. 5-Mode Candidate Ranking & Counterfactual Explain-Why',
+  summary:'Sort eligible options by cheapest monthly price, evidence coverage, lowest upfront lock-in, optional features, or lowest renewal cost.',
+  solves:'Explains not just what won, but why cheaper alternatives were rejected and what constraint change would unlock them.',
+  how:'investigator.js rankCandidates() + buildExplainWhy() computes dollar deltas, violating clauses, and remediation guidance per alternative.',
+  tryIt:'Switch Sort Ranking between Cheapest Eligible Option and Lowest Upfront Commitment.',
+  setup:()=>{$('invSort').value='cheapest_eligible';if(invDocs.length)runInvestigation()}
+ },
+ {
+  id:'live-challenge',cat:'verify',view:'challenge',target:'#chOut',
+  badge:'DUAL AGENT · SIDE-BY-SIDE',
+  title:'5. Live Agent Challenge (Conventional vs. ClauseKeep)',
+  summary:'Step-by-step live duel running Conventional Top-K Retrieval vs. ClauseKeep independently against identical unfamiliar documents.',
+  solves:'Visibly proves why standard RAG approves $9 annual-only traps while ClauseKeep recovers the governing footnote and refuses or switches price.',
+  how:'bench.js runAgentChallenge() measures uniform cl100k_base tokens, latency, missed governing spans, and inline Remove/Restore span ablation.',
+  tryIt:'Click Blind 1–4 preset buttons or Remove ✕ on any highlighted amber footnote span.',
+  setup:()=>{chExcludedIds=[];$('chPreHosting').click()}
+ },
+ {
+  id:'evidence-explorer',cat:'verify',view:'studio',target:'#results',
+  badge:'DEEP VERIFIER · NDJSON STREAM',
+  title:'6. Evidence Explorer, Live Docs & Multi-Agent Search Profiles',
+  summary:'Single-document deep verifier supporting Northstar controlled fixtures, allowlisted GitHub/Cloudflare/Vite 6 vs 7/GitLab live docs, and 6 agent roles.',
+  solves:'Ranks and prioritizes evidence by role (Developer, Finance, Operations, Research, Procurement) and prevents cross-version Vite 6 vs Vite 7 hallucinations.',
+  how:'POST /api/v1/search/stream emits real-time 8-stage NDJSON trace events alongside Trust Indicators and top-passage vs complete-packet diffs.',
+  tryIt:'Switch Profile (Developer vs Finance) or Live docs (Vite 6 vs Vite 7 on Node 18.20.0).',
+  setup:()=>{activeByoe=null;restore({...initial,mode:'live',site:'Vite',runtimeVersion:'18.20.0',query:'Does Vite 6 support Node.js 18?'})}
+ },
+ {
+  id:'budget-safety',cat:'verify',view:'studio',target:'#trustCard',
+  badge:'SAFETY · TOKEN REFUSALS',
+  title:'7. Token-Budget Compression & Prompt-Injection Isolation',
+  summary:'Strict cl100k_base token cap (32–2048 tokens) with clean BUDGET_TOO_SMALL / INSUFFICIENT_EVIDENCE refusals and untrusted directive tagging.',
+  solves:'Guarantees an agent never acts on a half-truncated context packet or obeys malicious instructions embedded inside external pricing notes.',
+  how:'engine.js meters exact js-tiktoken counts, detects login/empty HTML shells, and flags injection patterns in trace.safetyWarnings.',
+  tryIt:'Drag the Budget slider down below the minimum packet size or select Snapshot: Note removed.',
+  setup:()=>{activeByoe=null;restore({...initial,change:'missing',budget:256})}
+ },
+ {
+  id:'decision-sim',cat:'verify',view:'simulator',target:'#simulatorOut',
+  badge:'CONSEQUENCE VIEW · POLICY',
+  title:'8. Agent Decision Simulator',
+  summary:'Deterministic split-screen comparing how a standard snippet-reading purchase agent acts vs. ClauseKeep using real retrieved spans.',
+  solves:'Translates token-level dependency gaps into plain business impact (wrong approval vs. safe refusal) for stakeholders.',
+  how:'server.js / engine.js projects Standard Retrieval vs. ClauseKeep outcomes from the active Evidence Explorer run without synthetic mock answers.',
+  tryIt:'Adjust Limit $ or Billing cycle in Evidence Explorer and return here to see both agents re-decide.',
+  setup:()=>{if(!lastResult)run()}
+ },
+ {
+  id:'byoe',cat:'verify',view:'byoe',target:'#byoeContentBox',
+  badge:'UNSEEN DOCS · SSRF GUARDED',
+  title:'9. Bring Your Own Evidence (HTML, Markdown, CSV, Public HTTPS)',
+  summary:'Paste any unseen document or fetch a public HTTPS URL (redirect-blocked, private/loopback IPv4/IPv6 blocked) for zero-hardcoding testing.',
+  solves:'Answers the judge question "Does this work on websites you never programmed for?" on the spot.',
+  how:'live.js resolveByoeDoc() validates public DNS/IP ranges, enforces byte/time limits, converts Markdown/CSV to AST HTML, and hands off to engine.js.',
+  tryIt:'Load Markdown Footnote Example or paste your own pricing snippet and click Evaluate My Document.',
+  setup:()=>{$('byoePresetHosting').click()}
+ },
+ {
+  id:'xray',cat:'verify',view:'xray',target:'#xrayOut',
+  badge:'LIVE ABLATION · CAUSALITY',
+  title:'10. Evidence Dependency X-Ray',
+  summary:'Inspect every governing span and reference ID, surgically delete any single clause, and verify completeness & decision state update instantly.',
+  solves:'Makes dependency necessity falsifiable rather than hand-wavy: deleting a critical note forces immediate abstention.',
+  how:'indexer.js expand(nodes, startId, excludedIds) records unresolved broken edges in trace.missing so engine.js refuses unsafe decisions.',
+  tryIt:'Click Remove span ✕ on the footnote node, confirm INSUFFICIENT_EVIDENCE, then click Restore all removed spans.',
+  setup:()=>{if(!lastResult){excludedNodeIds=[];run()}}
+ },
+ {
+  id:'contradictions',cat:'verify',view:'contradictions',target:'#contradictionsOut',
+  badge:'SOURCE PRECEDENCE · CONFLICT',
+  title:'11. Contradiction Intelligence & Source Precedence',
+  summary:'Distinguishes compatible billing periods ($9 annual vs $15 monthly), expired blog promos ($7), unverified 3rd-party tables, and direct conflicts.',
+  solves:'Prevents agents from falsely flagging annual vs monthly prices as contradictory, while catching genuine same-period official disagreements.',
+  how:'contradictions.js scores source authority hierarchy, normalizes periods/units, and outputs typed pairwise relations.',
+  tryIt:'Edit prices inside Claims JSON to create a same-period conflict and click Analyze Multi-Source Claims.',
+  setup:()=>{$('contraReset').click()}
+ },
+ {
+  id:'battle-arena',cat:'eval',view:'arena',target:'#arenaOut',
+  badge:'BENCHMARK · 4 STRATEGIES',
+  title:'12. Search Battle 2.0 (Uniform-Tokenizer Strategy Arena)',
+  summary:'Interactive head-to-head across BM25 Top-1, Fixed Window, Full Page, and ClauseKeep under identical queries, budgets, and cost estimates.',
+  solves:'Eliminates unfair comparisons by metering all 4 strategies with identical cl100k_base tokenization and independent failure evaluation.',
+  how:'bench.js runBattleArena() executes each strategy separately and supports live swaps for missing footnotes or conflicting claims.',
+  tryIt:'Slide Token Budget down to 128 or toggle Condition: Remove Footnote and re-run Battle 2.0.',
+  setup:()=>{runArena()}
+ },
+ {
+  id:'independent-eval',cat:'eval',view:'lab',target:'#scores',
+  badge:'104 CASES · 10 DOMAINS',
+  title:'13. 104-Case Independent Benchmarks (64–2048 Exact Tokens)',
+  summary:'Measures Decision Accuracy, Precision, Recall, F1, Exception Recall, False Approval Rate, Abstention Accuracy & P50/P95 latency across 6 exact budgets.',
+  solves:'Proves zero silent budget increases and exposes competitor false approvals (31.6% fixed window) vs. ClauseKeep 0% false-approval rate.',
+  how:'evaluation/runner.js tests Regression (54), Challenge (30), and Holdout (20) splits plus 30/10/12/10 regression/holdout/diverse/blind suites.',
+  tryIt:'Switch Exact Token Budget (64 vs 256 vs 512) and Eval Split to inspect precision, recall, and latency per domain.',
+  setup:()=>{$('size').value='512';$('evalSplit').value='all';lab()}
+ },
+ {
+  id:'time-machine',cat:'eval',view:'timeline',target:'#timelineOut',
+  badge:'REVISION DIFF · FINGERPRINTS',
+  title:'14. Evidence Time Machine 2.0 (V1 vs. V2 + SHA-256 Validation)',
+  summary:'Compare two arbitrary HTML/Markdown revisions side-by-side or inspect Dec 28–30 historical snapshots and prior SHA-256 evidence fingerprints.',
+  solves:'Detects stealth price hikes ($15 → $19), newly added annual clauses, and invalidates stale cached agent recommendations.',
+  how:'POST /api/v1/time-machine diffs evaluated prices, added/removed conditions & exceptions, decision flips, and cryptographic packet hashes.',
+  tryIt:'Edit Document V1/V2 rates or click Simulated Timeline (Dec 28–30) and Compare Revisions.',
+  setup:()=>{$('tmModeCustom').click()}
+ },
+ {
+  id:'produck-intel',cat:'platform',view:'produckIntel',target:'#produckIntelOut',
+  badge:'PRODUCK MCP · DEV VS RUNTIME',
+  title:'15. Produck Workflow & Reuse Intelligence',
+  summary:'Separates CLI Dev Harness checks (17/19 passing, 0 saved personal workflows) from n=3 repeated hosted Produck MCP replays (39% latency lift, 2→1 RPC).',
+  solves:'Gives judges transparent, non-fabricated engineering replay proof across Tavily, Exa, Firecrawl, and Frankfurter.',
+  how:'produck.js runs search({ code }) + execute({ code }) on cold runs and warm execute-only replay in POST /api/v1/produck/replay.',
+  tryIt:'Inspect Section A (Dev Harness) vs. Section B (Repeated Live Runtime Proof) telemetry tables.',
+  setup:()=>{loadProduckIntel()}
+ },
+ {
+  id:'dev-api',cat:'platform',view:'dev',target:'#devView article',
+  badge:'OPENAPI 3.1.0 · 6-TOOL MCP',
+  title:'16. Developer API Playground & Stateless MCP Server (/mcp)',
+  summary:'Interactive cURL, JavaScript, and Python code generators, OpenAPI 3.1.0 schema, Agent Evidence Packet JSON, error catalog, and Streamable HTTP /mcp.',
+  solves:'Lets external AI agents integrate multi-doc verification via 6 typed MCP tools (search_evidence, investigate_documents, explain_decision, etc.).',
+  how:'GET /api/v1/openapi.json documents REST routes; POST /mcp connects via @modelcontextprotocol/sdk StreamableHTTPServerTransport.',
+  tryIt:'Switch cURL / JavaScript / Python tabs or copy the live MCP investigate_documents JSON-RPC payload.',
+  setup:()=>{renderDevCode()}
+ }
+]
+
+let tourCat='all',activeFeatureIdx=-1
+
+function clearTourSpotlight(){
+ document.querySelectorAll('.tour-spotlight').forEach(el=>el.classList.remove('tour-spotlight'))
 }
+
+function highlightTourTarget(selector,attempt=0){
+ clearTourSpotlight()
+ const el=selector?document.querySelector(selector):null
+ if(el){
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  el.classList.add('tour-spotlight')
+  el.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'})
+ }else if(attempt<8){
+  setTimeout(()=>highlightTourTarget(selector,attempt+1),220)
+ }
+}
+
+function renderTourDock(){
+ const dock=$('tourDock')
+ if(activeFeatureIdx<0||activeFeatureIdx>=TOUR_FEATURES.length){dock.hidden=true;return}
+ const f=TOUR_FEATURES[activeFeatureIdx]
+ dock.hidden=false
+ dock.innerHTML=`<div class="dock-head">
+   <span class="tag safe">FEATURE ${activeFeatureIdx+1} OF ${TOUR_FEATURES.length} · ${esc(f.badge)}</span>
+   <button type="button" id="dockClose" style="padding:3px 9px;font-size:12px">✕ Close</button>
+  </div>
+  <h3>${esc(f.title)}</h3>
+  <p><strong>Why it matters:</strong> ${esc(f.solves)}<br><strong>Try here:</strong> ${esc(f.tryIt)}</p>
+  <div class="row actions">
+   <button type="button" id="dockPrev" ${activeFeatureIdx===0?'disabled':''}>← Prev</button>
+   <button type="button" id="dockFocus">✦ Highlight Target</button>
+   <button type="button" id="dockList">☰ All ${TOUR_FEATURES.length}</button>
+   <button type="button" id="dockNext" class="primary">${activeFeatureIdx===TOUR_FEATURES.length-1?'Finish Tour ✓':'Next →'}</button>
+  </div>`
+ $('dockClose').onclick=()=>{activeFeatureIdx=-1;clearTourSpotlight();dock.hidden=true}
+ $('dockPrev').onclick=()=>{if(activeFeatureIdx>0)launchTourFeature(activeFeatureIdx-1)}
+ $('dockNext').onclick=()=>{
+  if(activeFeatureIdx<TOUR_FEATURES.length-1)launchTourFeature(activeFeatureIdx+1)
+  else{$('dockClose').click();showView('tourGuide')}
+ }
+ $('dockFocus').onclick=()=>highlightTourTarget(f.target)
+ $('dockList').onclick=()=>{clearTourSpotlight();dock.hidden=true;showView('tourGuide')}
+}
+
+function launchTourFeature(idx){
+ const f=TOUR_FEATURES[idx]
+ if(!f)return
+ activeFeatureIdx=idx
+ showView(f.view)
+ try{f.setup?.()}catch{}
+ renderTourDock()
+ setTimeout(()=>highlightTourTarget(f.target),260)
+}
+
+function renderTourGuide(){
+ const list=tourCat==='all'?TOUR_FEATURES:TOUR_FEATURES.filter(f=>f.cat===tourCat)
+ $('tourGuideOut').innerHTML=`<div class="tour-grid">${list.map(f=>{
+  const idx=TOUR_FEATURES.indexOf(f)
+  return `<article class="tour-card ${idx===activeFeatureIdx?'active':''}" data-idx="${idx}" tabindex="0" role="button" aria-label="Open and highlight ${esc(f.title)}">
+   <div>
+    <div class="row"><small>${esc(f.badge)}</small><span class="tag">${esc(f.view)}</span></div>
+    <h2 style="margin-top:6px">${esc(f.title)}</h2>
+    <p class="sub">${esc(f.summary)}</p>
+    <dl>
+     <dt>Problem solved</dt><dd>${esc(f.solves)}</dd>
+     <dt>Under the hood</dt><dd>${esc(f.how)}</dd>
+     <dt>Interactive action</dt><dd>${esc(f.tryIt)}</dd>
+    </dl>
+   </div>
+   <div class="row actions" style="margin-top:6px">
+    <button type="button" class="primary tour-jump" data-idx="${idx}">Go to Feature &amp; Highlight ↗</button>
+   </div>
+  </article>`
+ }).join('')}</div>`
+ document.querySelectorAll('.tour-card').forEach(card=>{
+  card.onclick=()=>launchTourFeature(+card.dataset.idx)
+  card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();launchTourFeature(+card.dataset.idx)}}
+ })
+}
+$('tourFilters').querySelectorAll('button[data-cat]').forEach(b=>b.onclick=()=>{
+ tourCat=b.dataset.cat
+ $('tourFilters').querySelectorAll('button[data-cat]').forEach(x=>x.classList.toggle('on',x===b))
+ renderTourGuide()
+})
+$('tourStartAll').onclick=()=>launchTourFeature(0)
 $('tourLaunchBtn').onclick=()=>showView('tourGuide')
 
 const qp=new URLSearchParams(location.search)

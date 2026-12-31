@@ -14,7 +14,7 @@
   <strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong>
   <span class="subhead">Search Engine for Agents <span class="online-dot">● Online</span></span>
   <span class="row hdr-actions">
-   <button id="tourLaunchBtn" type="button">▶ Judge Tour</button>
+   <button id="tourLaunchBtn" type="button">▶ Full Tour Guide</button>
    <button id="fullscreenBtn" type="button" title="Toggle presentation mode">⛶ Present</button>
    <button id="themeBtn" type="button" aria-label="Toggle dark or light theme">☾ Dark</button>
    <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a>
@@ -44,7 +44,7 @@
    <small>PLATFORM &amp; PROOF</small>
    <button data-view="produckIntel" type="button">Produck Intelligence</button>
    <button data-view="dev" type="button">Developer API</button>
-   <button data-view="tourGuide" type="button">Judge Tour (7 Scenes)</button>
+   <button data-view="tourGuide" type="button">Tour Guide (All Features)</button>
   </div>
  </aside>
 
@@ -393,15 +393,30 @@
    </article>
   </section>
 
-  <!-- 7-Scene One-Click Judge Tour -->
+  <!-- Interactive Full Feature Tour Guide (All 14 Capabilities) -->
   <section id="tourGuideView" hidden>
-   <h1>One-Click Judge Tour (7 Interactive Scenes)</h1>
-   <p class="sub">Zero setup, zero API key required. Launch any scene directly to inspect ClauseKeep end-to-end.</p>
+   <div class="row intro">
+    <div>
+     <h1>ClauseKeep Full Interactive Tour Guide</h1>
+     <p class="sub">In-depth technical guide to all 16 features, subsystems, benchmarks, and APIs in ClauseKeep. Click any card to automatically open that view, configure a live scenario, and spotlight the target element on screen.</p>
+    </div>
+    <button id="tourStartAll" class="primary" type="button">▶ Start Guided Walkthrough (1 → 16)</button>
+   </div>
+   <article>
+    <div class="presets" id="tourFilters">
+     <button type="button" class="on" data-cat="all">All Features (16)</button>
+     <button type="button" data-cat="core">Core Engine &amp; Investigation</button>
+     <button type="button" data-cat="verify">Verification &amp; Trust</button>
+     <button type="button" data-cat="eval">Evaluation &amp; History</button>
+     <button type="button" data-cat="platform">Platform &amp; APIs</button>
+    </div>
+   </article>
    <div id="tourGuideOut"></div>
   </section>
 
   <footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Search Engine for Agents</span></footer>
  </main>
 </div>
+<aside id="tourDock" class="tour-dock" hidden aria-live="polite"></aside>
 </body>
 </html>
