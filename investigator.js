@@ -218,6 +218,7 @@ export async function investigateDocuments({
   const docOffers=extractOfferCandidates(doc.nodes,excludedNodeIds)
   for(const off of docOffers){
    const canon=canonicalEntityName(off.name)
+   if(doc.format==='pdf'&&/^page\s+\d+$/i.test(canon))continue
    const generic=/^(pro|standard|basic|starter|plus|free|enterprise|premium|team)$/i.test(canon)
    const key=canon.toLowerCase()+(generic?':'+doc.docId:'')
    if(generic&&[...entityMap.values()].some(g=>g.canon===canon))uncertainMappings.push({canonical:canon,alias:off.name,source:doc.name})
@@ -235,7 +236,9 @@ export async function investigateDocuments({
     grp.offers.push(off)
    }
   }
-  // Also merge generic doc-level passages mentioning an existing entity's name
+ }
+ // Resolve supporting passages only after every named offer has been indexed.
+ for(const doc of activeDocs){
   for(const grp of entityMap.values()){
    const firstWord=grp.canon.toLowerCase()
    if(firstWord.length>=4&&!/^(standard|basic|starter|plus|free|enterprise|premium|team)$/.test(firstWord)){

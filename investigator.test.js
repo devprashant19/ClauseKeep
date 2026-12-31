@@ -43,6 +43,14 @@ test('Phase 3-5: multi-doc indexing, PDF unpdf extraction, entity resolution, ex
   budget:2048
  })
  assert.equal(res.status,'MATCH')
+ assert.ok(!res.matrix.some(m=>/^page \d+/i.test(m.provider)))
+ const reversed=await investigateDocuments({query:res.query,documents:[
+  {name:'terms.pdf',format:'pdf',content:Buffer.from(PDF_MINI,'latin1').toString('base64')},
+  {name:'refunds.md',format:'markdown',content:DOC_REFUNDS},
+  {name:'pricing.html',format:'html',content:DOC_PRICING}
+ ]})
+ assert.equal(reversed.status,'MATCH')
+ assert.equal(reversed.explanations.selectedCandidate,'CloudBox Pro')
  const cb=res.matrix.find(m=>m.provider==='CloudBox Pro')
  assert.equal(cb.decision,'ELIGIBLE')
  assert.ok(cb.sources.includes('pricing.html')&&cb.sources.includes('refunds.md')&&cb.sources.includes('terms.pdf'))
