@@ -63,7 +63,12 @@ fetch('/api/v1/produck/status').then(r=>r.ok?r.json():null).then(s=>{
 function input(){
  const a=Object.fromEntries(fields.map(id=>[id,$(id).value]))
  const out={...a,mode,budget:+a.budget,limit:+a.limit,excludedNodeIds:[...excludedNodeIds]}
- if(activeByoe)out.byoe=activeByoe
+ if(activeByoe){
+  out.byoe=activeByoe
+  delete out.limit
+  delete out.billing
+  out.change='normal'
+ }
  return out
 }
 
@@ -85,7 +90,7 @@ function switchTo(m){
   :'Northstar • controlled pricing fixture. Try multi-plan comparisons, SSO checks, or removed footnotes.'
 }
 
-function restore(a,tourIdx=-1){
+function restore(a,tourIdx=-1,autoRun=true){
  activeTour=tourIdx
  excludedNodeIds=[]
  if(!a.byoe)activeByoe=null
@@ -93,6 +98,10 @@ function restore(a,tourIdx=-1){
  switchTo(a.mode||'fixture')
  fields.forEach(id=>{if(a[id]!==undefined)$(id).value=a[id]})
  updateByoeBanner()
+ if(!autoRun){
+  $('message').textContent='Press Search to run this Produck query using credits.'
+  return
+ }
  run()
 }
 
@@ -174,7 +183,7 @@ function updateByoeBanner(){
  if(!activeByoe){$('activeByoeBanner').hidden=true;return}
  $('activeByoeBanner').hidden=false
  $('activeByoeBanner').innerHTML='<span><strong>Active BYOE Source:</strong> '+esc(activeByoe.url||activeByoe.format.toUpperCase())+'</span><button type="button" id="bannerClearByoe">Clear BYOE</button>'
- $('bannerClearByoe').onclick=()=>{activeByoe=null;switchTo(mode);run()}
+ $('bannerClearByoe').onclick=()=>restore(initial)
 }
 
 async function run(){
@@ -185,7 +194,8 @@ async function run(){
  $('tierLabel').hidden=!liveOrProd||!/cpu/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='Cloudflare')
  $('nodeLabel').hidden=!liveOrProd||!/node/i.test(a.query)||!!(mode==='live'&&a.site&&a.site!=='Vite')
  $('amount').textContent=a.budget
- if(!$('studioView').hidden)syncUrl(a)
+ if(!$('studioView').hidden&&!activeByoe)syncUrl(a)
+ $('shareBtn').disabled=Boolean(activeByoe)
  controller?.abort()
  const c=controller=new AbortController()
  $('events').innerHTML=$('results').innerHTML=$('elapsed').textContent=''
@@ -410,10 +420,11 @@ $('byoePresetCsv').onclick=()=>{
  $('byoeContent').value=CSV_SAMPLE
  $('byoeQuery').value='HostOne'
 }
-$('byoeClear').onclick=()=>{activeByoe=null;updateByoeBanner();switchTo(mode);showView('studio');run()}
+$('byoeClear').onclick=()=>{showView('studio');restore(initial)}
 $('byoeRun').onclick=()=>{
  const fmt=$('byoeFormat').value
  activeByoe=fmt==='url'?{format:'html',url:$('byoeUrl').value.trim()}:{format:fmt,content:$('byoeContent').value}
+ switchTo('fixture')
  $('query').value=$('byoeQuery').value.trim()
  $('budget').value='1024';$('amount').textContent='1024'
  excludedNodeIds=[]
@@ -1277,7 +1288,7 @@ if(qp.has('q')||qp.has('mode')){
   ownership:qp.get('ownership')||'unknown',
   planTier:qp.get('planTier')||'unknown',
   runtimeVersion:qp.get('runtimeVersion')||''
- })
+ },-1,m!=='produck')
 }else{
  showView('investigation')
  invDocs=INV_PRESET.map(x=>({...x}))
