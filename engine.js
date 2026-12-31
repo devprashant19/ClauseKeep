@@ -314,7 +314,6 @@ export function evaluate(input,doc={}){
    features:Object.fromEntries(constraints.requiredFeatures.map(f=>{
     const m=matchTermInText(f,combined)
     if(m!==null)return [f,m]
-    if(/\bincludes\b/i.test(combined))return [f,false]
     return [f,null]
    })),
    evidence,missing
@@ -324,7 +323,7 @@ export function evaluate(input,doc={}){
   const deniedFeats=constraints.requiredFeatures.filter(f=>evaluated[0].features[f]===false)
   if(deniedFeats.length){
    status='UNSUPPORTED'
-   reason=`${evaluated[0].name} does not list ${deniedFeats.join(', ')} in retrieved evidence.`
+   reason=`${evaluated[0].name} explicitly excludes ${deniedFeats.join(', ')} in retrieved evidence.`
   }else if(missingFeats.length){
    status='INSUFFICIENT_EVIDENCE'
    reason=`No evidence confirming ${missingFeats.join(', ')} for ${evaluated[0].name}.`

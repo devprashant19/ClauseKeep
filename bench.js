@@ -153,7 +153,7 @@ function runDiverseSuite(budget){
  const cases=[
   ['multi-plan-compare','Compare Starter and Studio monthly prices',{budget:Math.max(budget,512)},undefined,r=>r.status==='SUPPORTED'&&/Starter.*\$15/.test(r.reason)&&/Studio.*\$24/.test(r.reason)],
   ['under-10-monthly','Which plans cost under $10 monthly?',{},undefined,r=>r.status==='MATCH'&&/Solo \$7/.test(r.reason)&&!/Starter/.test(r.reason)],
-  ['feature-sso-absent','Does Starter include SSO?',{},undefined,r=>r.status==='UNSUPPORTED'&&/SSO/i.test(r.reason)],
+  ['feature-sso-absent','Does Starter include SSO?',{},undefined,r=>r.status==='INSUFFICIENT_EVIDENCE'&&/SSO/i.test(r.reason)],
   ['annual-in-query','Can I buy Starter for $10 per month paid annually?',{},undefined,r=>r.status==='MATCH'&&r.price===9],
   ['vite6-node18-ok','Does Vite 6 support Node.js 18?',{},{html:v6Html,url:'https://v6.vite.dev/blog/announcing-vite6'},r=>r.status==='SUPPORTED'],
   ['vite7-node18-bad','Does Vite 7 support Node.js 18?',{},{html:v7Html,url:'https://vite.dev/blog/announcing-vite7'},r=>r.status==='UNSUPPORTED'],

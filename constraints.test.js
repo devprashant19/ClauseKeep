@@ -17,7 +17,7 @@ test('fixes all five query interpretation failure modes',()=>{
  assert.ok(!/Starter/.test(under10.reason))
 
  const sso=evaluate({query:'Does Starter include SSO?'})
- assert.equal(sso.status,'UNSUPPORTED')
+ assert.equal(sso.status,'INSUFFICIENT_EVIDENCE')
  assert.match(sso.reason,/SSO/i)
 
  const ann=evaluate({query:'Can I buy Starter for $10 per month paid annually?'})
@@ -185,4 +185,11 @@ test('Phase 1: numerical ranges, boolean AST, Kleene 3-valued logic, seats, refu
  assert.equal(inv3.status,'INVALID_QUERY')
  const amb=evaluate({query:'Which is better?'})
  assert.equal(amb.status,'AMBIGUOUS')
+})
+
+import {matchTermInText} from './constraints.js'
+test('distinguish denial, unrelated denials and silence',()=>{
+ for(const phrase of ['SSO is unavailable','SSO is not supported','SSO disabled','SSO: No','SSO is excluded'])assert.equal(matchTermInText('sso',phrase),false,phrase)
+ assert.equal(matchTermInText('sso','SSO included. MFA not included.'),true)
+ assert.equal(matchTermInText('sso','Includes MFA.'),null)
 })
