@@ -6,13 +6,26 @@ $('plan').innerHTML=names.map(x=>'<option>'+x+'</option>').join('')
 
 let mode='fixture',controller,recent=[],last,lastResult=null,activeTour=-1,excludedNodeIds=[],activeByoe=null,chExcludedIds=[],lastChallenge=null
 const fields=['ownership','planTier','runtimeVersion','profile','billing','change','site','limit','budget','query','plan']
-const views=['challenge','studio','simulator','byoe','xray','timeline','contradictions','arena','lab','dev','produckIntel']
+const views=['investigation','challenge','studio','simulator','byoe','xray','timeline','contradictions','arena','lab','dev','produckIntel','tourGuide']
+let invSessionId='web-'+Math.random().toString(36).slice(2,10),invDocs=[],invExcludedIds=[],invSelectedRow=-1,lastInv=null,devLang='curl',arenaConditionDoc=null
 
 $('themeBtn').onclick=()=>{
  const dark=document.documentElement.dataset.theme==='dark'
  document.documentElement.dataset.theme=dark?'light':'dark'
  $('themeBtn').textContent=dark?'☾ Dark':'☀ Light'
 }
+$('fullscreenBtn').onclick=async()=>{
+ try{
+  if(!document.fullscreenElement){await document.documentElement.requestFullscreen();$('fullscreenBtn').textContent='✕ Exit Full'}
+  else{await document.exitFullscreen();$('fullscreenBtn').textContent='⛶ Present'}
+ }catch{}
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){
+  e.preventDefault();showView('investigation');$('invQuery').focus()
+ }
+ if(e.key==='Escape'&&document.fullscreenElement)$('fullscreenBtn').textContent='⛶ Present'
+})
 
 function showView(view){
  for(const v of views){
@@ -27,6 +40,7 @@ function showView(view){
  if(view==='contradictions')runContradictions()
  if(view==='arena')runArena()
  if(view==='produckIntel')loadProduckIntel()
+ if(view==='tourGuide')renderTourGuide()
 }
 
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view))
@@ -399,13 +413,46 @@ $('byoeRun').onclick=()=>{
 }
 $('byoePresetHosting').click()
 
-// Time Machine
+// Time Machine 2.0
+const TM_V1=`<main><section><h2>AlphaCloud</h2><p>AlphaCloud monthly billing costs $15/month with 30-day refund and no annual commitment.</p></section></main>`
+const TM_V2=`<main><section><h2>AlphaCloud</h2><p>AlphaCloud monthly billing costs $19/month (<a href="#r1">*</a>) with 30-day refund.</p><aside id="r1">* Price increased $4/mo effective Jan 2027; annual plan $180/yr.</aside></section></main>`
+$('tmDocV1').value=TM_V1
+$('tmDocV2').value=TM_V2
+let tmMode='custom'
+$('tmModeCustom').onclick=()=>{tmMode='custom';$('tmModeCustom').classList.add('on');$('tmModeSim').classList.remove('on');$('tmCustomBox').hidden=false;$('tmSimBox').hidden=true;runTimeMachine()}
+$('tmModeSim').onclick=()=>{tmMode='sim';$('tmModeSim').classList.add('on');$('tmModeCustom').classList.remove('on');$('tmCustomBox').hidden=true;$('tmSimBox').hidden=false;runTimeMachine()}
+
 async function runTimeMachine(){
- $('timelineOut').innerHTML='<article>Loading timeline…</article>'
- const resp=await fetch('/api/v1/time-machine',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan:$('tmPlan').value,limit:+$('tmLimit').value,priorFingerprint:$('tmFp').value.trim()||undefined})})
+ $('timelineOut').innerHTML='<article>Analyzing document revisions…</article>'
+ const body=tmMode==='custom'
+  ?{query:$('tmCustomQuery').value,limit:+$('tmCustomLimit').value,billing:'monthly',docV1:{format:'html',content:$('tmDocV1').value},docV2:{format:'html',content:$('tmDocV2').value}}
+  :{plan:$('tmPlan').value,limit:+$('tmLimit').value,priorFingerprint:$('tmFp').value.trim()||undefined}
+ const resp=await fetch('/api/v1/time-machine',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  const d=await resp.json()
+ if(!resp.ok){$('timelineOut').innerHTML=`<article><p>${esc(d.error||'Failed to diff revisions')}</p></article>`;return}
+ if(d.mode==='CUSTOM_VERSION_DIFF'){
+  const vd=d.versionDiff
+  $('timelineOut').innerHTML=`<article class="hero"><div class="row"><small>CUSTOM VERSION DIFF</small><span class="pill ${vd.decisionFlipped?'bad':'good'}">${vd.decisionFlipped?'DECISION FLIPPED':'DECISION STABLE'}</span></div>
+   <h2>${esc(d.query)} (Limit $${d.limit}/mo)</h2>
+   ${metrics([
+    ['V1 Price',vd.priceV1!==null?'$'+vd.priceV1:'—'],
+    ['V2 Price',vd.priceV2!==null?'$'+vd.priceV2:'—'],
+    ['Delta',vd.priceDelta!==null?(vd.priceDelta>=0?'+$':'-$')+Math.abs(vd.priceDelta):'—'],
+    ['Decision Shift',d.v1.decision+' → '+d.v2.decision],
+    ['Packet Status',vd.packetInvalidated?'INVALIDATED':'STILL VALID']
+   ])}</article>
+   <article><div class="pair">
+    <div><small>VERSION 1 · ${esc(d.v1.fingerprint)}</small><h3>${esc(d.v1.decision)}</h3><p>${esc(d.v1.reason)}</p></div>
+    <div><small>VERSION 2 · ${esc(d.v2.fingerprint)}</small><h3>${esc(d.v2.decision)}</h3><p>${esc(d.v2.reason)}</p></div>
+   </div>
+   ${vd.addedConditions?.length?`<p style="margin-top:12px"><strong>Added / changed passages:</strong><br>${vd.addedConditions.map(x=>`<mark>+ ${esc(x)}</mark>`).join('<br>')}</p>`:''}
+   ${vd.removedConditions?.length?`<p><strong>Removed passages:</strong><br>${vd.removedConditions.map(x=>`<span class="tag warn">− ${esc(x)}</span>`).join('<br>')}</p>`:''}
+   </article>`
+  return
+ }
  const fpBanner=d.fingerprintCheck?`<article class="hero"><small>PRIOR FINGERPRINT CHECK</small><h2>${esc(d.fingerprintCheck.verdict)}</h2><p>Prior ${esc(d.fingerprintCheck.priorFingerprint)} vs. current ${esc(d.fingerprintCheck.currentFingerprint)}</p></article>`:''
- $('timelineOut').innerHTML=`${fpBanner}<div class="timeline-bar">${d.entries.map(e=>`<div class="timeline-card ${e.invalidatedFromPrior?'stale':''}">
+ $('timelineOut').innerHTML=`<article class="hero"><small>SIMULATED NORTHSTAR REVISION TIMELINE (Dec 28–30)</small><h2>${esc(d.plan)} · Headline $${d.entries[0]?.price}/mo → Actual $${d.entries[2]?.price}/mo</h2></article>
+ ${fpBanner}<div class="timeline-bar">${d.entries.map(e=>`<div class="timeline-card ${e.invalidatedFromPrior?'stale':''}">
   <div class="row"><strong>${esc(e.date)}</strong><span class="pill ${e.eligible?'good':'bad'}">${e.eligible?'ELIGIBLE':'INELIGIBLE'}</span></div>
   <p><strong>Headline:</strong> ${esc(e.headline)}</p>
   <p><strong>Qualification:</strong> ${esc(e.qualification)}</p>
@@ -435,48 +482,80 @@ async function runContradictions(){
 }
 $('contraRun').onclick=runContradictions
 
-// Battle Arena
+// Battle Arena 2.0
+$('arenaBudget').oninput=()=>$('arenaBudgetVal').textContent=$('arenaBudget').value
+function buildArenaByoe(cond){
+ if(cond==='missing')return {format:'html',content:`<main><h1>Northstar Pricing</h1><section><h2>Starter plan</h2><p>Starter costs $9 per month.</p><p>Included seats: 1.</p></section></main>`}
+ if(cond==='conflict')return {format:'html',content:`<main><h1>Northstar Pricing</h1><section><h2>Starter plan</h2><p>Starter costs $9 per month<a href="#s">*</a>.</p><aside id="s">* Monthly billing costs $15/mo. Third-party blog claims $12/mo.</aside></section></main>`}
+ return undefined
+}
 async function runArena(){
- $('arenaOut').innerHTML='<article>Running retrieval strategies…</article>'
- const resp=await fetch('/api/v1/arena',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:$('arenaQuery').value,budget:+$('arenaBudget').value})})
+ $('arenaOut').innerHTML='<article>Running 4 independent retrieval strategies…</article>'
+ const cond=$('arenaChange').value
+ const body={
+  query:$('arenaQuery').value,
+  budget:+$('arenaBudget').value,
+  limit:+$('arenaLimit').value,
+  billing:$('arenaBilling').value
+ }
+ const byoe=buildArenaByoe(cond)
+ if(byoe)body.byoe=byoe
+ const resp=await fetch('/api/v1/arena',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  const d=await resp.json()
- // Render updated Battle Arena + Blind Suite + Produck Replay telemetry + Live Agent Challenge helpers
- $('arenaOut').innerHTML=`<article class="scroll"><h2>Battle Arena · ${esc(d.query)} @ ${d.budget} tokens</h2>
- <p class="sub">Token accounting: <code>${esc(d.uniformTokenMethod||'cl100k_base')}</code> · Independent strategy timing &amp; window evaluation</p>
- <table><thead><tr><th>Strategy</th><th>Tokens</th><th>Spans</th><th>Qualification</th><th>Decision</th><th>Latency</th><th>Est. $/1k calls</th></tr></thead>
- <tbody>${d.strategies.map(s=>`<tr><td><strong>${esc(s.name)}</strong></td><td>${s.tokens}</td><td>${s.spansRecovered} / ${s.requiredSpans}</td><td>${s.qualificationPreserved?'✓ Preserved':'✕ Missed'}</td><td>${esc(s.decision)}<br><small class="sub">${esc(s.reason||'')}</small></td><td>${s.ms} ms</td><td>$${s.estCostPer1kUsd}</td></tr>`).join('')}</tbody></table></article>`
+ $('arenaOut').innerHTML=`<article class="hero"><div class="row"><small>SEARCH BATTLE 2.0 · ${esc(cond.toUpperCase())}</small><span class="tag safe">${esc(d.uniformTokenMethod||'cl100k_base')}</span></div>
+ <h2>${esc(d.query)} @ ${d.budget} tokens (Limit $${body.limit}, ${esc(body.billing)})</h2>
+ <p class="sub">Zero shared timing or cross-derived answers — each retriever runs independently against identical documents and budgets.</p>
+ <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Strategy</th><th>Tokens</th><th>Spans</th><th>Qualification</th><th>Decision</th><th>Latency</th><th>Est. $/1k calls</th></tr></thead>
+ <tbody>${d.strategies.map(s=>`<tr><td><strong>${esc(s.name)}</strong></td><td>${s.tokens}</td><td>${s.spansRecovered} / ${s.requiredSpans}</td><td>${s.qualificationPreserved?'✓ Preserved':'✕ Missed'}</td><td>${esc(s.decision)}<br><small class="sub">${esc(s.reason||'')}</small></td><td>${s.ms} ms</td><td>$${s.estCostPer1kUsd}</td></tr>`).join('')}</tbody></table></div></article>`
 }
 $('arenaRun').onclick=runArena
 
-// Benchmarks
+// Benchmarks + 104-case Independent Evaluation
 let report
 async function lab(){
- const size=$('size').value
- $('scores').textContent='Evaluating…'
+ const size=$('size').value,split=$('evalSplit').value
+ $('scores').textContent='Evaluating independent benchmark & evaluation suites…'
  $('download').disabled=true
  try{
-  const resp=await fetch('/api/v1/benchmark?budget='+size)
-  if(!resp.ok)throw Error()
-  const data=await resp.json()
-  if(size!==$('size').value)return
-  report=data
-  const rows=data.rows,s=data.summary,h=data.holdout,ds=data.diverseSuite,bs=data.blindSuite,bc=data.baselineComparison
-  $('scores').innerHTML=`<article class="hero">${metrics([
+  const [bResp,eResp]=await Promise.all([
+   fetch('/api/v1/benchmark?budget='+size),
+   fetch('/api/v1/evaluation?budget='+size+'&split='+split)
+  ])
+  if(!bResp.ok||!eResp.ok)throw Error()
+  const [data,ev]=await Promise.all([bResp.json(),eResp.json()])
+  if(size!==$('size').value||split!==$('evalSplit').value)return
+  report={benchmark:data,evaluation:ev}
+  const ck=ev.strategies.clauseKeep,rows=data.rows,s=data.summary,h=data.holdout,ds=data.diverseSuite,bs=data.blindSuite,bc=data.baselineComparison
+  const stratList=[['BM25 Top-1',ev.strategies.bm25Top1],['Fixed Window',ev.strategies.fixedWindow],['Full Page',ev.strategies.fullPage],['ClauseKeep',ev.strategies.clauseKeep]]
+  $('scores').innerHTML=`<article class="hero"><div class="row"><small>INDEPENDENT EVALUATION · ${ev.totalCases} LABELED CASES (${ev.domains.length} DOMAINS) @ EXACT ${ev.budget} TOKENS</small><span class="tag safe">Silent budget increase: ${ev.silentBudgetIncrease?'Yes':'None (0)'}</span></div>
+  ${metrics([
+   ['CK Decision accuracy',ck.decisionAccuracy+'%'],
+   ['Evidence Precision / Recall',ck.evidencePrecision+'% / '+ck.evidenceRecall+'%'],
+   ['Evidence F1',ck.evidenceF1+'%'],
+   ['Exception recall',(ck.exceptionRecall??'—')+'%'],
+   ['False approval rate',ck.falseApprovalRate+'%'],
+   ['Abstention accuracy',ck.abstentionAccuracy+'%'],
+   ['Token reduction',ck.tokenReductionPct!==null?ck.tokenReductionPct+'%':'Refused'],
+   ['P50 / P95 latency',ck.p50Ms+' / '+ck.p95Ms+' ms']
+  ])}</article>
+  <article class="scroll"><h2>Fair 4-Strategy Comparison @ Exact ${ev.budget} Tokens (Split: ${esc(ev.split)})</h2><table><thead><tr><th>Strategy</th><th>Decision Acc</th><th>Precision</th><th>Recall</th><th>F1</th><th>Exception Recall</th><th>False Approvals</th><th>Token Reduction</th><th>P95 ms</th></tr></thead><tbody>${stratList.map(([name,st])=>`<tr><td><strong>${esc(name)}</strong></td><td>${st.decisionAccuracy}%</td><td>${st.evidencePrecision}%</td><td>${st.evidenceRecall}%</td><td>${st.evidenceF1}%</td><td>${st.exceptionRecall??'—'}%</td><td>${st.falseApprovalRate}%</td><td>${st.tokenReductionPct!==null?st.tokenReductionPct+'%':'—'}</td><td>${st.p95Ms}</td></tr>`).join('')}</tbody></table></article>
+  <article class="hero">${metrics([
    ['Regression suite',data.correct+' / '+s.total],
    ['Holdout suite',h.passed+' / '+h.total],
    ['Blind unseen suite',bs?(bs.passed+' / '+bs.total):'—'],
    ['Diverse suite',ds.passed+' / '+ds.total],
    ['Separated footnotes (CK vs FW)',bc.clauseKeepComplete+'/'+bc.cases+' vs '+bc.fixedWindowComplete+'/'+bc.cases],
-   ['Token savings',s.tokenSavingsPct===null?'Refused':s.tokenSavingsPct+'%']
+   ['Controlled token savings',s.tokenSavingsPct===null?'Refused':s.tokenSavingsPct+'%']
   ])}</article>
   ${bs?`<article class="scroll"><h2>Independent Blind Evaluation — Unseen Documents (${bs.passed} / ${bs.total})</h2><p class="sub">Tests currencies (€), rowspan/colspan HIPAA tables, Markdown pipe tables, PDFs, open-vocabulary terms, strict boundary (&lt; $7 vs &lt; $15), separated annual footnotes, injection isolation, and multi-source conflict.</p><table><thead><tr><th>Case</th><th>Query</th><th>Status</th><th>Passed</th><th>Tokens</th></tr></thead><tbody>${bs.items.map(i=>`<tr><td>${esc(i.id)}</td><td>${esc(i.query)}</td><td>${esc(i.status)}</td><td>${i.passed?'✓ PASS':'× FAIL'}</td><td>${i.tokens}</td></tr>`).join('')}</tbody></table></article>`:''}
-  <article class="scroll"><h2>Diverse Unseen-Layout Evaluation (${ds.passed} / ${ds.total})</h2><p>Tests multi-plan comparison, conditional filtering, negative feature checks, Vite 6 vs. Vite 7, multi-paragraph footnotes, "See terms" links, Markdown, CSV, universal hosting search, and X-Ray ablation.</p><table><thead><tr><th>Case</th><th>Query</th><th>Status</th><th>Passed</th><th>Tokens</th></tr></thead><tbody>${ds.items.map(i=>`<tr><td>${esc(i.id)}</td><td>${esc(i.query)}</td><td>${esc(i.status)}</td><td>${i.passed?'✓ PASS':'× FAIL'}</td><td>${i.tokens}</td></tr>`).join('')}</tbody></table></article>
+  <article class="scroll"><h2>Diverse Unseen-Layout Evaluation (${ds.passed} / ${ds.total})</h2><table><thead><tr><th>Case</th><th>Query</th><th>Status</th><th>Passed</th><th>Tokens</th></tr></thead><tbody>${ds.items.map(i=>`<tr><td>${esc(i.id)}</td><td>${esc(i.query)}</td><td>${esc(i.status)}</td><td>${i.passed?'✓ PASS':'× FAIL'}</td><td>${i.tokens}</td></tr>`).join('')}</tbody></table></article>
   <article class="scroll"><h2>Equal-budget baseline comparison (separated footnotes @ ${bc.budget} tokens)</h2><table><thead><tr><th>Plan</th><th>ClauseKeep tokens</th><th>ClauseKeep complete</th><th>Fixed-window nodes</th><th>Fixed-window complete</th><th>Cross-plan leak</th></tr></thead><tbody>${bc.rows.map(r=>`<tr><td>${esc(r.plan)}</td><td>${r.ckTokens}</td><td>${r.ckComplete?'✓ Yes':'× No'}</td><td>${r.fwNodes}</td><td>${r.fwHasNote?'✓ Yes':'× No'}</td><td>${r.fwLeaked?'⚠ Yes':'✓ None'}</td></tr>`).join('')}</tbody></table></article>
   <article class="scroll"><h2>Controlled regression explorer (${s.completeCorrect}/${s.completeTotal} decisions · ${s.refusalCorrect}/${s.refusalTotal} refusals)</h2><table><thead><tr>${['Search','Scenario','Expected','Returned','Top passage tokens','Packet tokens','Time'].map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+[r.query,r.scenario,r.expected,(r.correct?'✓ ':'× ')+r.actual,r.baselineTokens,r.returned??'—',r.ms+' ms'].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table></article>`
   $('download').disabled=false
  }catch{$('scores').textContent='Benchmark unavailable. Please retry.'}
 }
 $('size').onchange=lab
+$('evalSplit').onchange=lab
 $('download').onclick=()=>{
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
@@ -487,19 +566,36 @@ $('download').onclick=()=>{
 async function loadProduckIntel(){
  $('produckIntelOut').innerHTML='<article>Loading Produck telemetry…</article>'
  const d=await (await fetch('/api/v1/produck/intelligence')).json()
- const rt=d.runtime
- const proof=d.verifiedReplayProof
- const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No Produck runtime calls yet in this instance (or click Run Live Replay Check below).</span>'
+ const rt=d.runtime,proof=d.verifiedReplayProof,dh=proof?.developmentHarness
+ const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No runtime Produck calls yet in this container instance — click Run Live Cold + Replay Check below.</span>'
+ const devHtml=`<article>
+  <div class="row"><h2>Section A · Official Development Workflow &amp; Harness Verification</h2><span class="tag ${dh?'safe':'warn'}">${dh?dh.checksPassed+' / '+dh.checksTotal+' harness checks passing':'Harness telemetry unavailable'}</span></div>
+  <p class="sub">Measured honestly from local Produck CLI MCP inspection (<code>produck_status</code>, <code>produck_search_personal_workflows</code>, <code>produck_search_network_services</code>). ${esc(d.cliPluginStatus)}</p>
+  ${dh?metrics([
+   ['Daemon & trace upload',dh.daemonOk&&dh.traceUploadOk?'✓ Verified':'✕'],
+   ['Hosted judge linked',dh.hostedJudgeLinked?'✓ Linked':'✕'],
+   ['Published personal workflows',dh.personalWorkflowsCount],
+   ['Network services matched',dh.networkServicesMatched]
+  ]):''}
+ </article>`
  const proofHtml=proof?`<article>
-  <div class="row"><h2>Verified Cold vs. Replay Reuse Proof (CLI Manifest · ${esc(proof.gitCommit)})</h2><span class="tag safe">${esc(proof.replayStatus)} · ${proof.rpcCold} → ${proof.rpcReplay} RPC</span></div>
-  ${metrics([['Cold latency',proof.coldMs+' ms'],['Replay latency',proof.replayMs+' ms'],['Latency lift',proof.latencyLiftPct+'% faster'],['RPC reduction',proof.rpcReductionPct+'% (-1 call)'],['Fingerprint match',proof.fingerprintMatch?'✓ Verified':'✕'],['Live APIs',(proof.usedApis||[]).length]])}
-  <div class="tags" style="margin-top:12px">${(proof.verifiedChecks||[]).map(c=>`<span class="tag ${c.passed?'safe':'warn'}">${c.passed?'✓':'✕'} ${esc(c.name)}</span>`).join('')}</div>
+  <div class="row"><h2>Section B · Repeated Live Runtime Cold vs. Replay Proof (n=${proof.replaySampleCount||1} · ${esc(proof.gitCommit)})</h2><span class="tag safe">${esc(proof.replayStatus)} · ${proof.rpcCold} → ${proof.rpcReplay} RPC</span></div>
+  ${metrics([
+   ['Cold discovery latency',proof.coldMs+' ms'],
+   ['Replay latency (avg of '+(proof.replaySampleCount||1)+')',(proof.avgReplayMs??proof.replayMs)+' ms'],
+   ['Latency lift (avg)',proof.latencyLiftPct+'% faster'],
+   ['Historical single run',proof.historicalSingleRun?(proof.historicalSingleRun.coldMs+' → '+proof.historicalSingleRun.replayMs+' ms ('+proof.historicalSingleRun.latencyLiftPct+'%)'):'—'],
+   ['RPC reduction',proof.rpcReductionPct+'% ('+proof.rpcCold+'→'+proof.rpcReplay+')'],
+   ['Fingerprint match',proof.fingerprintMatch?'✓ Verified':'✕']
+  ])}
+  ${proof.repeatedRuns?.length?`<table style="margin-top:12px"><thead><tr><th>Replay Run</th><th>Latency</th><th>RPCs</th><th>Status</th><th>Fingerprint Match</th></tr></thead><tbody>${proof.repeatedRuns.map(r=>`<tr><td>#${r.run}</td><td>${r.replayMs} ms</td><td>${r.rpcCount}</td><td>${esc(r.status)}</td><td>${r.fingerprintMatch?'✓':'✕'}</td></tr>`).join('')}</tbody></table>`:''}
  </article>`:''
- const liveReplayHtml=rt.recentReplays?.length?`<article class="scroll"><h2>Live Instance Replay Log</h2><table><thead><tr><th>Time</th><th>Recipe</th><th>Cold</th><th>Replay</th><th>Lift</th><th>RPCs</th></tr></thead><tbody>${rt.recentReplays.map(r=>`<tr><td>${esc(r.ts)}</td><td>${esc(r.recipeId)}</td><td>${r.coldMs} ms</td><td>${r.replayMs} ms</td><td>${r.latencyLiftPct}%</td><td>${r.rpcCold}→${r.rpcReplay}</td></tr>`).join('')}</tbody></table></article>`:''
- $('produckIntelOut').innerHTML=`<article class="hero"><small>LIVE HOSTED PRODUCK MCP TELEMETRY &amp; REPLAY LIFT</small><h2>Endpoint: ${esc(d.endpoint)} (${d.configured?'Configured':'Header key mode'})</h2>${metrics([['Total runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Replay runs / RPCs saved',rt.replayRuns+' / '+rt.rpcSaved],['Measured reuse lift',rt.reuseLiftPct!==null?rt.reuseLiftPct+'%':'—']])}<div class="row actions" style="margin-top:14px"><button type="button" id="runLiveReplayBtn" class="primary">Run Live Cold + Replay Check ↗</button><small id="liveReplayMsg" style="color:#c4d8cf"></small></div></article>
+ const liveReplayHtml=rt.recentReplays?.length?`<article class="scroll"><h2>Live Container Replay Log</h2><table><thead><tr><th>Time</th><th>Recipe</th><th>Cold</th><th>Replay</th><th>Lift</th><th>RPCs</th></tr></thead><tbody>${rt.recentReplays.map(r=>`<tr><td>${esc(r.ts)}</td><td>${esc(r.recipeId)}</td><td>${r.coldMs} ms</td><td>${r.replayMs} ms</td><td>${r.latencyLiftPct}%</td><td>${r.rpcCold}→${r.rpcReplay}</td></tr>`).join('')}</tbody></table></article>`:''
+ $('produckIntelOut').innerHTML=`<article class="hero"><small>RUNTIME PRODUCK MCP ROUTER · ${esc(d.endpoint)}</small><h2>${d.configured?'Secret Manager / Demo Key Configured':'Bring-Your-Own Header Key Mode'}</h2>${metrics([['Total live runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Replay runs / RPCs saved',rt.replayRuns+' / '+rt.rpcSaved],['Measured runtime lift',rt.reuseLiftPct!==null?rt.reuseLiftPct+'%':'—']])}<div class="row actions" style="margin-top:14px"><button type="button" id="runLiveReplayBtn" class="primary">Run Live Cold + Replay Check ↗</button><small id="liveReplayMsg" style="color:#c4d8cf"></small></div></article>
+ ${devHtml}
  ${proofHtml}
  ${liveReplayHtml}
- <article><h2>APIs Executed via Produck</h2><div class="tags">${apis}</div><p class="sub" style="margin-top:10px">${esc(d.cliPluginStatus)}</p></article>
+ <article><h2>APIs Executed via Produck</h2><div class="tags">${apis}</div></article>
  <article class="scroll"><h2>Recent Produck Runtime Executions</h2><table><thead><tr><th>Time</th><th>OK</th><th>Status</th><th>APIs</th><th>Tokens</th><th>Latency</th></tr></thead><tbody>${rt.recentExecutions.map(e=>`<tr><td>${esc(e.ts)}</td><td>${e.ok?'✓':'×'}</td><td>${esc(e.status||e.code||'—')}</td><td>${esc((e.usedApis||[]).join(', '))}</td><td>${e.tokens??'—'}</td><td>${e.ms} ms</td></tr>`).join('')||'<tr><td colspan="6">Run a Produck MCP query or click Run Live Cold + Replay Check above.</td></tr>'}</tbody></table></article>
  <article><h2>Verified Test Suites &amp; Git History</h2><p>${d.verification.testSuites.map(s=>'<code>'+esc(s)+'</code>').join(' ')}</p><pre style="margin-top:10px">${esc(d.verification.gitHistory.join('\n')||'Unavailable inside container image')}</pre></article>`
  $('runLiveReplayBtn').onclick=async()=>{
@@ -515,11 +611,26 @@ async function loadProduckIntel(){
  }
 }
 
-$('sample').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Starter',mode:'fixture',billing:'monthly',limit:10,budget:512})+"'"
+const devSnippets={
+ curl:()=>"curl -X POST "+location.origin+"/api/v1/investigate -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Find hosting under $30 with SSO and without annual commitment',documents:[{name:'pricing.html',format:'html',content:'<p>CloudBox costs $19/mo with SSO.</p>'}]})+"'",
+ js:()=>`const resp = await fetch(${JSON.stringify(location.origin+'/api/v1/investigate')}, {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({\n    query: 'Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment',\n    sortBy: 'cheapest_eligible',\n    documents: [{ name: 'pricing.html', format: 'html', content: '<p>CloudBox Pro costs $19/mo with SSO.</p>' }]\n  })\n});\nconst packet = await resp.json();`,
+ py:()=>`import requests\nr = requests.post(${JSON.stringify(location.origin+'/api/v1/investigate')}, json={\n  "query": "Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment",\n  "documents": [{"name": "pricing.html", "format": "html", "content": "<p>CloudBox Pro costs $19/mo with SSO.</p>"}]\n})\nprint(r.json()["matrix"])`
+}
+function renderDevCode(){
+ $('sample').textContent=devSnippets[devLang]()
+ $('devLangCurl').classList.toggle('on',devLang==='curl')
+ $('devLangJs').classList.toggle('on',devLang==='js')
+ $('devLangPy').classList.toggle('on',devLang==='py')
+}
+$('devLangCurl').onclick=()=>{devLang='curl';renderDevCode()}
+$('devLangJs').onclick=()=>{devLang='js';renderDevCode()}
+$('devLangPy').onclick=()=>{devLang='py';renderDevCode()}
+renderDevCode()
+$('samplePacket').textContent=JSON.stringify({decision:'ELIGIBLE',candidate:'CloudBox Pro',verifiedConstraints:5,missingConstraints:[],conflicts:[],evidence:[{source:'pricing.html',section:'CloudBox Pro',text:'Costs $19/month with monthly billing, SSO, and 99.95% uptime.'},{source:'refunds.md',section:'CloudBox Professional',text:'Offers a 30-day money-back guarantee without annual commitment.'}],tokens:184},null,2)
 $('sampleLive').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Does Vite 6 support Node.js 18?',mode:'live',site:'Vite',runtimeVersion:'18.20.0',budget:512})+"'"
 $('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'produck',ownership:'enterprise',budget:512})+"'"
 $('mcp').textContent=location.origin+'/mcp'
-$('sampleMcp').textContent="curl -X POST "+location.origin+"/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '"+JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_evidence',arguments:{query:'Compare Starter and Studio monthly prices',budget:512}}})+"'"
+$('sampleMcp').textContent="curl -X POST "+location.origin+"/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '"+JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'investigate_documents',arguments:{query:'Compare Starter and Studio monthly prices',budget:512,documents:[{name:'pricing.html',format:'html',content:'<p>Starter $15/mo</p>'}]}}})+"'"
 
 function bindCopy(btnId,srcId,label){
  $(btnId).onclick=async()=>{
@@ -530,7 +641,7 @@ function bindCopy(btnId,srcId,label){
   }catch{$(btnId).textContent='Select command above'}
  }
 }
-bindCopy('copy','sample','Copy fixture curl')
+bindCopy('copy','sample','Copy Code')
 bindCopy('copyLive','sampleLive','Copy live curl')
 bindCopy('copyProduck','sampleProduck','Copy Produck curl')
 bindCopy('copyMcp','sampleMcp','Copy MCP request')
@@ -699,6 +810,169 @@ async function runChallenge(){
 $('chRun').onclick=()=>{chExcludedIds=[];runChallenge()}
 $('chContent').value=CH_HOSTING
 
+// Flagship: Multi-Document Agent Investigation
+const INV_PDF_MINI='%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /MediaBox [0 0 612 792] /Contents 5 0 R >> endobj\n4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n5 0 obj << /Length 96 >> stream\nBT /F1 12 Tf 72 720 Td (CloudBox Pro supports custom domain and MFA.) Tj ET\nendstream endobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000229 00000 n \n0000000297 00000 n \ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n443\n%%EOF'
+const INV_PRESET=[
+ {name:'pricing.html',format:'html',content:`<main><section><h2>CloudBox Pro</h2><p>Costs $19/month with monthly billing, SSO, and 99.95% uptime.</p></section><section><h2>BetaHost</h2><p>Starts at $12/month (<a href="#b1">*</a>) with SSO.</p><aside id="b1">* Requires 12-month annual commitment only.</aside></section><section><h2>NovaStack</h2><p>Costs $24/month with monthly billing and 30-day refund.</p></section><section><h2>OrbitCloud</h2><p>Costs $35/month with monthly billing, SSO, and 60-day refund.</p></section></main>`},
+ {name:'refunds.md',format:'markdown',content:'# Refund & Terms Addendum\n\n## CloudBox Professional\nCloudBox Professional offers a 30-day money-back guarantee without annual commitment.\n\n## BetaHost\nBetaHost refunds: No refunds on annual promo.\n'},
+ {name:'terms.pdf',format:'pdf',content:btoa(INV_PDF_MINI)}
+]
+
+function renderInvDocCards(indexedDocs){
+ const cards=indexedDocs?.length?indexedDocs:invDocs.map(d=>({name:d.name,format:d.format,extractionStatus:'queued',passageCount:'—'}))
+ $('invDocCards').innerHTML=cards.map((d,idx)=>`<div class="doc-card"><div class="row"><strong>${esc(d.name)}</strong><span class="tag safe">${esc((d.format||'doc').toUpperCase())}</span></div><small>${esc(d.extractionStatus||'indexed')}${d.totalPages?' · '+d.totalPages+'p':''} · ${d.passageCount??'—'} spans${d.fingerprint?' · '+esc(d.fingerprint):''}</small>${d.warnings?.length?`<small class="tag warn">${esc(d.warnings.join('; '))}</small>`:''}<button type="button" class="inv-rm-doc" data-idx="${idx}" style="margin-top:6px;padding:3px 8px;font-size:.75rem">Remove doc</button></div>`).join('')
+ document.querySelectorAll('.inv-rm-doc').forEach(b=>b.onclick=()=>{
+  invDocs.splice(+b.dataset.idx,1)
+  if(invDocs.length)runInvestigation()
+  else{renderInvDocCards([]);$('invOut').innerHTML='<article><p>Upload a document or click Load 3-Doc SaaS Demo above.</p></article>'}
+ })
+}
+
+function renderDepSvg(graph,evidence,excludedIds){
+ if(!graph?.nodes?.length)return '<p class="sub">No dependency nodes extracted yet.</p>'
+ const recNode=graph.nodes.find(n=>n.kind==='decision')||graph.nodes[0]
+ const leaves=graph.nodes.filter(n=>n!==recNode).slice(0,12)
+ const w=Math.max(760,leaves.length*145),h=240
+ const leafEls=leaves.map((n,i)=>{
+  const x=75+i*Math.floor((w-150)/Math.max(1,leaves.length-1)),y=168
+  const fill=n.kind==='note'?'#f5c542':n.kind==='conflict'?'#ef4444':'#00d484'
+  return `<line x1="${Math.floor(w/2)}" y1="48" x2="${x}" y2="${y-22}" stroke="var(--line)" stroke-width="1.5"/>
+   <g class="svg-node" data-id="${esc(n.id)}" style="cursor:pointer"><rect x="${x-60}" y="${y-22}" width="120" height="44" rx="10" fill="var(--bg)" stroke="${fill}" stroke-width="2"/><text x="${x}" y="${y-4}" text-anchor="middle" fill="var(--muted)" font-size="10">${esc(n.id+' · '+n.kind)}</text><text x="${x}" y="${y+12}" text-anchor="middle" fill="var(--ink)" font-size="11">${esc((n.label||'').slice(0,16))}</text></g>`
+ }).join('')
+ return `<div class="scroll"><svg class="dep-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Evidence dependency graph">
+  <rect x="${Math.floor(w/2)-95}" y="14" width="190" height="36" rx="10" fill="#102a22" stroke="#00d484" stroke-width="2"/>
+  <text x="${Math.floor(w/2)}" y="37" text-anchor="middle" fill="#ecf3f0" font-size="12" font-weight="700">${esc((recNode.label||'Decision').slice(0,26))}</text>
+  ${leafEls}
+ </svg></div>`
+}
+
+function renderInvestigation(d){
+ lastInv=d
+ $('invRestoreNodes').hidden=!invExcludedIds.length
+ renderInvDocCards(d.documents)
+ const m=d.metrics||{},t=d.trustIndicators||{},ex=d.explanations||{}
+ const selectedEvIds=new Set((d.matrix?.[invSelectedRow]?.evidenceIds)||[])
+ $('invOut').innerHTML=`<article class="hero"><div class="row"><small>MULTI-DOCUMENT INVESTIGATION · ${d.documents.length} DOCS</small><span class="pill ${['MATCH','SUPPORTED','ELIGIBLE'].includes(d.status)||d.decisionState==='ELIGIBLE'?'good':'bad'}">${esc(d.decisionState||d.status)}</span></div>
+  <h2>${esc(d.reason)}</h2>
+  ${metrics([
+   ['Documents indexed',m.documentsIndexed??d.documents.length],
+   ['Passages indexed',m.passagesIndexed??'—'],
+   ['Packet / Full tokens',(m.packetTokens??'—')+' / '+(m.fullDocTokens??'—')],
+   ['Token savings',(m.tokenSavingsPct??'—')+'%'],
+   ['Resolved aliases',d.entityResolution?.entities?.length??0],
+   ['Latency',(m.latencyMs??'—')+' ms']
+  ])}</article>
+  <article><h2>Agent Execution Timeline (Live Execution Events)</h2><div class="timeline-bar">${(d.timeline||[]).map(ev=>`<div class="timeline-card"><small>${ev.ms} ms</small><strong>✓ ${esc(ev.label)}</strong><div class="sub">${esc(ev.detail)}</div></div>`).join('')}</div></article>
+  <article class="scroll"><h2>Cross-Document Candidate Matrix (Click any row to inspect supporting source passages)</h2>
+  <table><thead><tr><th>Candidate</th><th>Monthly</th><th>Annual</th><th>SSO</th><th>MFA</th><th>Refund</th><th>Annual Lock-In</th><th>Decision</th><th>Reason / Remediation</th></tr></thead>
+  <tbody>${(d.matrix||[]).map((row,idx)=>`<tr class="inv-matrix-row ${idx===invSelectedRow?'active-row':''}" data-row="${idx}" style="cursor:pointer;${idx===invSelectedRow?'background:var(--accent-bg)':''}">
+   <td><strong>${esc(row.provider)}</strong></td>
+   <td>${row.monthly!==null?esc(moneySym(row.currency))+row.monthly:'—'}</td>
+   <td>${row.annual!==null?esc(moneySym(row.currency))+row.annual:'—'}</td>
+   <td>${row.sso===true?'✓':row.sso===false?'✕':'?'}</td>
+   <td>${row.mfa===true?'✓':row.mfa===false?'✕':'?'}</td>
+   <td>${row.refundDays?row.refundDays+'d':'—'}</td>
+   <td>${row.annualLockIn===true?'Yes':row.annualLockIn===false?'No':'?'}</td>
+   <td><span class="pill ${row.decision==='ELIGIBLE'?'good':row.decision==='NEEDS_EVIDENCE'?'':'bad'}">${esc(row.decision)}</span></td>
+   <td>${esc(row.reason)}${row.remediation?`<br><small class="sub">Fix: ${esc(row.remediation)}</small>`:''}</td>
+  </tr>`).join('')}</tbody></table></article>
+  <article><div class="pair">
+   <div><small>EXPLAIN WHY &amp; COUNTERFACTUAL REMEDIATION</small><h3>${esc(ex.selectedCandidate||'No eligible winner')}</h3><p>${esc(ex.whySelected||'')}</p>${(ex.alternatives||[]).slice(0,4).map(a=>`<p><strong>${esc(a.candidate)}</strong> (${esc(a.decision)}): ${esc(a.violatingCondition||a.missingEvidence||'')}${a.remediation?' — <em>'+esc(a.remediation)+'</em>':''}</p>`).join('')}</div>
+   <div><small>MEASURABLE TRUST INDICATORS</small><div class="trust-grid" style="margin-top:8px">
+    <div class="trust-item"><small>VERIFIED CONDITIONS</small><b>${esc(t.requiredConditionsVerified)}</b></div>
+    <div class="trust-item"><small>RESOLVED REFS</small><b>${esc(t.referencesResolved)}</b></div>
+    <div class="trust-item"><small>MISSING EVIDENCE</small><b>${t.missingEvidence?.length??0}</b></div>
+    <div class="trust-item"><small>CONFLICT CLAIMS</small><b>${t.conflictingClaims??0}</b></div>
+    <div class="trust-item"><small>SAFETY STATUS</small><b>${esc(t.safetyStatus)}</b></div>
+   </div></div>
+  </div></article>
+  <article><h2>Interactive Evidence Dependency Graph &amp; Lineage</h2><p class="sub">Click any graph node or passage <strong>Remove ✕</strong> button below to simulate missing evidence and watch recommendations recalculate.</p>
+  ${renderDepSvg(d.dependencyGraph,d.evidence,invExcludedIds)}
+  <div style="margin-top:12px">${(d.evidence||[]).map(n=>`<div class="span-row ${selectedEvIds.has(n.id)?'hl-primary':n.kind==='note'?'hl-note':''}"><div><small>${esc(n.id)} · ${esc(n.docName||n.kind)}${n.pageNumber?' · p.'+n.pageNumber:''}${n.section?' · '+esc(n.section):''}</small><div>${esc(n.text)}</div></div><button type="button" class="inv-rm-ev" data-id="${esc(n.id)}">Remove ✕</button></div>`).join('')}</div></article>`
+
+ document.querySelectorAll('.inv-matrix-row').forEach(tr=>tr.onclick=()=>{invSelectedRow=+tr.dataset.row;renderInvestigation(lastInv)})
+ document.querySelectorAll('.inv-rm-ev,.svg-node').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.id
+  if(id&&!invExcludedIds.includes(id)){invExcludedIds.push(id);runInvestigation()}
+ })
+}
+
+async function runInvestigation(){
+ if(!invDocs.length){renderInvDocCards([]);return}
+ $('invOut').innerHTML='<article>Indexing documents, resolving aliases, and evaluating constraints…</article>'
+ try{
+  const resp=await fetch('/api/v1/investigate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   sessionId:invSessionId,
+   query:$('invQuery').value.trim()||'Find hosting under $30',
+   documents:invDocs,
+   sortBy:$('invSort').value,
+   budget:+$('invBudget').value,
+   excludedNodeIds:[...invExcludedIds]
+  })})
+  const d=await resp.json()
+  if(!resp.ok)throw Error(d.error||'Investigation failed')
+  invSelectedRow=0
+  renderInvestigation(d)
+ }catch(e){$('invOut').innerHTML=`<article><p>${esc(e.message)}</p></article>`}
+}
+$('invLoadPreset').onclick=()=>{invDocs=INV_PRESET.map(x=>({...x}));invExcludedIds=[];runInvestigation()}
+$('invReset').onclick=()=>{invDocs=INV_PRESET.map(x=>({...x}));invExcludedIds=[];$('invQuery').value='Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment';runInvestigation()}
+$('invRun').onclick=runInvestigation
+$('invSort').onchange=runInvestigation
+$('invBudget').onchange=runInvestigation
+$('invRestoreNodes').onclick=()=>{invExcludedIds=[];runInvestigation()}
+$('invChips').querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{
+ const chip=b.dataset.chip,cur=$('invQuery').value.trim()
+ if(!cur.toLowerCase().includes(chip.toLowerCase()))$('invQuery').value=cur+' '+chip
+ runInvestigation()
+})
+$('invFiles').onchange=async e=>{
+ for(const f of Array.from(e.target.files||[])){
+  const isPdf=/\.pdf$/i.test(f.name)
+  const content=await new Promise(res=>{
+   const r=new FileReader()
+   if(isPdf){r.onload=()=>res(String(r.result||'').split(',')[1]||'');r.readAsDataURL(f)}
+   else{r.onload=()=>res(String(r.result||''));r.readAsText(f)}
+  })
+  const format=isPdf?'pdf':/\.csv$/i.test(f.name)?'csv':/\.md$/i.test(f.name)?'markdown':/\.txt$/i.test(f.name)?'text':'html'
+  invDocs.push({name:f.name,format,content})
+ }
+ runInvestigation()
+}
+$('invAddUrl').onclick=()=>{
+ const u=$('invUrlInput').value.trim()
+ if(!u)return
+ invDocs.push({name:u,format:'url',url:u})
+ $('invUrlInput').value=''
+ runInvestigation()
+}
+$('invExportJson').onclick=()=>{
+ if(!lastInv)return
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(lastInv,null,2)],{type:'application/json'}))
+ a.download='clausekeep-investigation.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('invExportMd').onclick=()=>{
+ if(!lastInv)return
+ downloadAudit({query:lastInv.query,source:lastInv.documents.map(x=>x.name).join(', '),budget:lastInv.budget,fingerprint:lastInv.documents[0]?.fingerprint||'multi-doc',clausekeep:{status:lastInv.decisionState||lastInv.status,reason:lastInv.reason,tokens:lastInv.metrics?.packetTokens||0,completenessPct:100,evidence:lastInv.evidence,missing:lastInv.missing,exceptions:lastInv.matrix?.flatMap(m=>m.exceptions||[])||[]},trustReport:{conditionsSatisfied:{met:lastInv.trustIndicators?.requiredConditionsVerified||'0',total:'verified'},resolvedReferences:{resolved:lastInv.trustIndicators?.referencesResolved||'0',total:'resolved'},unresolvedConflicts:lastInv.trustIndicators?.conflictingClaims??0,safetyStatus:lastInv.trustIndicators?.safetyStatus||'0 warnings'}},'markdown')
+}
+
+// 7-Scene One-Click Judge Tour
+function renderTourGuide(){
+ const scenes=[
+  ['Scene 1 — The Problem','Conventional search extracts a $9 headline and misses an annual-only footnote. Launch Live Agent Challenge to see both agents side by side.',()=>showView('challenge')],
+  ['Scene 2 — The Solution','ClauseKeep follows footnote links and multi-paragraph asides before deciding. Launch Search Battle 2.0 to vary token budget & conditions.',()=>showView('arena')],
+  ['Scene 3 — Interactive Proof','Remove a single clause in Evidence Dependency X-Ray and watch ClauseKeep downgrade its own approval to NEEDS EVIDENCE.',()=>showView('xray')],
+  ['Scene 4 — Real-World Investigation','Flagship multi-document solver across pricing.html + refunds.md + terms.pdf with entity resolution & rankings.',()=>showView('investigation')],
+  ['Scene 5 — Technical Validation','Inspect our 104-case, 10-domain independent Precision / Recall / F1 / False Approval benchmark with zero silent budget increases.',()=>showView('lab')],
+  ['Scene 6 — Produck Integration','Separate Development Harness verification vs. n=3 repeated Cold/Replay runtime Produck telemetry.',()=>showView('produckIntel')],
+  ['Scene 7 — Developer Adoption','Inspect OpenAPI 3.1.0, JSON Evidence Packets, Python/JS/cURL examples, and MCP tool definitions.',()=>showView('dev')]
+ ]
+ $('tourGuideOut').innerHTML=`<div class="tour-grid">${scenes.map(([t,desc,fn],i)=>`<article><small>SCENE ${i+1} OF 7</small><h2>${esc(t)}</h2><p class="sub">${esc(desc)}</p><button type="button" class="primary tour-jump" data-i="${i}" style="margin-top:12px">Launch Scene ↗</button></article>`).join('')}</div>`
+ document.querySelectorAll('.tour-jump').forEach(b=>b.onclick=()=>scenes[+b.dataset.i][2]())
+}
+$('tourLaunchBtn').onclick=()=>showView('tourGuide')
+
 const qp=new URLSearchParams(location.search)
 if(qp.has('q')||qp.has('mode')){
  const m=qp.get('mode')
@@ -718,7 +992,9 @@ if(qp.has('q')||qp.has('mode')){
   runtimeVersion:qp.get('runtimeVersion')||''
  })
 }else{
- showView('challenge')
+ showView('investigation')
+ invDocs=INV_PRESET.map(x=>({...x}))
+ runInvestigation()
  runChallenge()
  run()
 }

@@ -95,4 +95,24 @@ test('health, schema, benchmark, security headers, and error codes',async t=>{
  const repMd=await (await fetch(base+'/api/v1/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:ch,format:'markdown'})})).text()
  assert.match(repMd,/# ClauseKeep Evidence Audit Report/)
  assert.match(repMd,/EXCEEDS_LIMIT/)
+
+ const openapi=await (await fetch(base+'/api/v1/openapi.json')).json()
+ assert.equal(openapi.openapi,'3.1.0')
+ assert.ok(openapi.paths['/api/v1/investigate'])
+
+ const ev512=await (await fetch(base+'/api/v1/evaluation?budget=512')).json()
+ assert.ok(ev512.totalCases>=100)
+ assert.equal(ev512.silentBudgetIncrease,false)
+
+ const tmDiff=await (await fetch(base+'/api/v1/time-machine',{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({
+   query:'Find hosting under $17 monthly',limit:17,billing:'monthly',
+   docV1:{format:'html',content:'<main><section><h2>Alpha</h2><p>Alpha costs $15/month with monthly billing.</p></section></main>'},
+   docV2:{format:'html',content:'<main><section><h2>Alpha</h2><p>Alpha costs $19/month with monthly billing.</p></section></main>'}
+  })
+ })).json()
+ assert.equal(tmDiff.mode,'CUSTOM_VERSION_DIFF')
+ assert.equal(tmDiff.versionDiff.priceDelta,4)
+ assert.equal(tmDiff.versionDiff.decisionFlipped,true)
 })

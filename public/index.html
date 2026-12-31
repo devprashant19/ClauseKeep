@@ -3,7 +3,7 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>ClauseKeep · Evidence-aware search &amp; verification</title>
+ <title>ClauseKeep · Search Engine for Agents</title>
  <link rel="stylesheet" href="style.css">
  <script defer src="app.js"></script>
 </head>
@@ -11,8 +11,10 @@
 <header>
  <div class="wrap bar">
   <strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9bf3c9"/><path d="M13 8H8V24H13 M19 8H24V24H19 M12 16L15 19L21 12" stroke="#102a22" stroke-width="2.3" fill="none"/></svg>ClauseKeep</strong>
-  <span class="subhead">Deep Research Analyst · Produck MCP</span>
+  <span class="subhead">Search Engine for Agents <span class="online-dot">● Online</span></span>
   <span class="row hdr-actions">
+   <button id="tourLaunchBtn" type="button">▶ Judge Tour</button>
+   <button id="fullscreenBtn" type="button" title="Toggle presentation mode">⛶ Present</button>
    <button id="themeBtn" type="button" aria-label="Toggle dark or light theme">☾ Dark</button>
    <a href="https://github.com/devprashant19/ClauseKeep" target="_blank" rel="noopener">GitHub ↗</a>
   </span>
@@ -22,36 +24,93 @@
 <div class="wrap shell">
  <aside class="sidebar" aria-label="Primary navigation">
   <div class="nav-group">
-   <small>CENTERPIECE</small>
-   <button data-view="challenge" class="on" type="button">⚡ Live Agent Challenge</button>
-  </div>
-  <div class="nav-group">
-   <small>EXPLORE</small>
-   <button data-view="studio" type="button">Search Studio</button>
+   <small>WORKSPACE</small>
+   <button data-view="investigation" class="on" type="button">Investigation</button>
+   <button data-view="challenge" type="button">Live Agent Challenge</button>
+   <button data-view="studio" type="button">Evidence Explorer</button>
    <button data-view="simulator" type="button">Decision Simulator</button>
    <button data-view="byoe" type="button">Bring Your Own Evidence</button>
    <button data-view="xray" type="button">Evidence X-Ray</button>
-   <button data-view="timeline" type="button">Time Machine</button>
    <button data-view="contradictions" type="button">Contradictions</button>
   </div>
   <div class="nav-group">
    <small>EVALUATION</small>
-   <button data-view="arena" type="button">Search Arena</button>
+   <button data-view="arena" type="button">Search Battle</button>
    <button data-view="lab" type="button">Benchmarks</button>
+   <button data-view="timeline" type="button">Time Machine</button>
   </div>
   <div class="nav-group">
-   <small>DEVELOPERS &amp; PROOF</small>
-   <button data-view="dev" type="button">API &amp; MCP</button>
+   <small>PLATFORM &amp; PROOF</small>
    <button data-view="produckIntel" type="button">Produck Intelligence</button>
+   <button data-view="dev" type="button">Developer API</button>
+   <button data-view="tourGuide" type="button">Judge Tour (7 Scenes)</button>
   </div>
  </aside>
 
  <main class="main-pane">
-  <section id="challengeView">
+  <!-- FLAGSHIP: Multi-Document Agent Investigation -->
+  <section id="investigationView">
+   <div class="row intro">
+    <div>
+     <h1>Multi-Document Agent Investigation</h1>
+     <p class="sub">Upload unfamiliar PDFs, HTML, Markdown, CSVs, or public HTTPS URLs. ClauseKeep resolves cross-document entities, exceptions, contradictions, and dependency lineage before acting.</p>
+    </div>
+    <span class="tag safe">Press / to focus · Click matrix row to inspect evidence</span>
+   </div>
+
+   <article>
+    <div class="row actions">
+     <button type="button" id="invLoadPreset" class="primary">Load 3-Doc SaaS Demo (HTML + MD + PDF)</button>
+     <label class="upload-pill">Drop / upload files <input id="invFiles" type="file" multiple accept=".html,.htm,.md,.csv,.txt,.pdf"></label>
+     <div class="row" style="gap:6px">
+      <input id="invUrlInput" type="url" placeholder="https://example.org/pricing">
+      <button type="button" id="invAddUrl">Add URL</button>
+     </div>
+     <button type="button" id="invReset">↺ Reset</button>
+    </div>
+    <div id="invDocCards" class="doc-strip"></div>
+
+    <div class="search" style="border:1px solid var(--line);border-radius:12px;margin-top:10px">
+     <span aria-hidden="true">⌕</span>
+     <input id="invQuery" type="text" maxlength="240" value="Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment">
+     <button type="button" id="invRun" class="primary">Investigate ↗</button>
+    </div>
+    <div class="presets" id="invChips" style="margin-top:10px">
+     <small>Constraint chips:</small>
+     <button type="button" data-chip="under $30">&lt; $30</button>
+     <button type="button" data-chip="between $15 and $35">$15–$35</button>
+     <button type="button" data-chip="with either SSO or MFA">SSO or MFA</button>
+     <button type="button" data-chip="30-day refund">30d Refund</button>
+     <button type="button" data-chip="without annual commitment">No Annual</button>
+    </div>
+    <div class="row actions">
+     <label>Sort ranking
+      <select id="invSort">
+       <option value="cheapest_eligible">Cheapest Eligible Option</option>
+       <option value="highest_coverage">Highest Evidence Coverage</option>
+       <option value="lowest_upfront">Lowest Upfront Commitment</option>
+       <option value="best_optional">Best Optional-Feature Match</option>
+       <option value="lowest_renewal">Lowest Renewal Cost</option>
+      </select>
+     </label>
+     <label>Budget
+      <select id="invBudget"><option>256</option><option>512</option><option selected>1024</option><option>2048</option></select>
+     </label>
+     <button type="button" id="invRestoreNodes" hidden>↺ Restore Removed Nodes</button>
+     <button type="button" id="invExportMd">Audit Report (.md) ↓</button>
+     <button type="button" id="invExportJson">Evidence Packet (.json) ↓</button>
+    </div>
+   </article>
+
+   <div id="invOut"></div>
+  </section>
+
+  <!-- Live Agent Challenge -->
+  <section id="challengeView" hidden>
    <div class="row intro">
     <div>
      <h1>Live Agent Challenge</h1>
-     <p class="sub">Upload or paste any unfamiliar document, ask a conditional question, and watch Conventional Retrieval vs. ClauseKeep compete side-by-side with live evidence ablation.</p>
+     <p class="sub">Watch Conventional Retrieval vs. ClauseKeep independently evaluate any unfamiliar document step-by-step, with live node ablation.</p>
     </div>
     <span class="tag safe">Independent baseline · Uniform cl100k_base</span>
    </div>
@@ -79,7 +138,7 @@
     </div>
     <div class="row actions">
      <label>Upload file (.html, .md, .csv, .txt, .pdf) <input id="chFile" type="file" accept=".html,.htm,.md,.csv,.txt,.pdf"></label>
-     <label>Budget <select id="chBudget"><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
+     <label>Budget <select id="chBudget"><option>128</option><option selected>256</option><option value="512">512</option><option>1024</option></select></label>
      <label>Limit $<input id="chLimit" type="number" value="10" min="0" max="100000"></label>
      <label>Billing <select id="chBilling"><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
     </div>
@@ -87,7 +146,7 @@
      <label>Public HTTPS URL <input id="chUrl" type="url" placeholder="https://example.org/pricing"></label>
     </div>
     <div id="chContentBox">
-     <label>Unfamiliar document content <textarea id="chContent" rows="7" placeholder="Paste HTML, Markdown, CSV, or upload a file above..."></textarea></label>
+     <label>Unfamiliar document content <textarea id="chContent" rows="6" placeholder="Paste HTML, Markdown, CSV, or upload a file above..."></textarea></label>
     </div>
     <div class="row actions">
      <button id="chRun" class="primary" type="button">Run Live Agent Challenge ↗</button>
@@ -100,11 +159,12 @@
    <div id="chOut"></div>
   </section>
 
+  <!-- Evidence Explorer (Studio + Presets) -->
   <section id="studioView" hidden>
    <div class="row intro">
     <div>
-     <h1>Search Studio</h1>
-     <p class="sub">Verify claims, governing footnotes, conditional constraints, and version pins under an exact token budget.</p>
+     <h1>Evidence Explorer</h1>
+     <p class="sub">Single-document deep verifier for fixture scenarios, allowlisted live docs, Produck MCP workflows, and BYOE snippets.</p>
     </div>
     <div class="switch" role="group" aria-label="Data source mode">
      <button id="demo" class="on" type="button">Pricing replay</button>
@@ -113,7 +173,7 @@
     </div>
    </div>
 
-   <div class="tour" id="tour" aria-label="Guided 3-minute judge walkthrough"></div>
+   <div class="tour" id="tour" aria-label="Guided scenarios"></div>
 
    <form id="search">
     <div class="search">
@@ -137,17 +197,16 @@
       <small id="produckState"></small>
      </div>
      <label>Profile <select id="profile"><option value="general">General</option><option value="developer">Developer</option><option value="finance">Finance</option><option value="operations">Operations</option><option value="research">Research</option><option value="procurement">Procurement</option></select></label>
-     <label>Budget <input type="range" min="32" max="1024" id="budget" value="512"><output id="amount">512</output> tokens</label>
+     <label>Budget <input type="range" min="32" max="2048" id="budget" value="512"><output id="amount">512</output> tokens</label>
     </div>
    </form>
 
    <div class="row hint">
-    <span id="hint">Northstar • fictional pricing fixture. Change billing or remove the footnote to stress-test the answer.</span>
+    <span id="hint">Northstar • controlled pricing fixture. Change billing or remove the footnote to stress-test the answer.</span>
     <span class="row"><button id="shareBtn" type="button">Copy link</button><button id="studioExportMd" type="button">Audit .md ↓</button><button id="reset" type="button">↺ Reset</button></span>
    </div>
    <div class="presets" id="presets" aria-label="Quickstart scenarios"></div>
    <div id="message" role="status" aria-live="polite"></div>
-
    <div id="activeByoeBanner" class="banner" hidden></div>
 
    <div class="grid">
@@ -158,7 +217,7 @@
       <ol id="events"></ol>
      </article>
      <article id="trustCard">
-      <h2>Agent trust report</h2>
+      <h2>Agent trust indicators</h2>
       <div id="trustBody"><p class="sub">Run a query to inspect structural completeness and citations.</p></div>
      </article>
      <article>
@@ -171,19 +230,19 @@
 
   <section id="simulatorView" hidden>
    <h1>Agent Decision Simulator</h1>
-   <p class="sub">Split-screen deterministic comparison using actual retrieval outputs from the current query. Adjust controls or remove a footnote in X-Ray to see the two agents diverge.</p>
+   <p class="sub">Split-screen deterministic policy comparison using actual retrieval outputs from the current query.</p>
    <div id="simulatorOut"></div>
   </section>
 
   <section id="byoeView" hidden>
    <h1>Bring Your Own Evidence</h1>
-   <p class="sub">Test ClauseKeep on unseen documents we have never programmed for: paste HTML, Markdown, CSV tables, or fetch a safe public HTTPS URL.</p>
+   <p class="sub">Evaluate custom HTML, Markdown, CSV, PDF text, or a public HTTPS URL directly inside Evidence Explorer.</p>
    <article>
     <div class="row actions">
      <button id="byoePresetHosting" type="button">Load Hosting Providers Example</button>
      <button id="byoePresetMarkdown" type="button">Load Markdown Footnote Example</button>
      <button id="byoePresetCsv" type="button">Load CSV Table Example</button>
-     <button id="byoeClear" type="button">Clear BYOE (return to normal)</button>
+     <button id="byoeClear" type="button">Clear BYOE</button>
     </div>
     <div class="byoe-grid">
      <label>Input format
@@ -202,7 +261,7 @@
      <label>Public HTTPS URL <input id="byoeUrl" type="url" placeholder="https://example.org/pricing"></label>
     </div>
     <div id="byoeContentBox">
-     <label>Document content <textarea id="byoeContent" rows="9" placeholder="Paste HTML, Markdown, or CSV here..."></textarea></label>
+     <label>Document content <textarea id="byoeContent" rows="8"></textarea></label>
     </div>
     <div class="row actions">
      <button id="byoeRun" class="primary" type="button">Evaluate My Document ↗</button>
@@ -213,27 +272,13 @@
 
   <section id="xrayView" hidden>
    <h1>Evidence Dependency X-Ray</h1>
-   <p class="sub">Inspect every span, its token cost, and its outgoing edges. Click <strong>Remove span</strong> on any footnote or header to watch the live agent decision recalculate.</p>
+   <p class="sub">Remove or restore any governing span or footnote and watch completeness and recommendations recalculate immediately.</p>
    <div id="xrayOut"></div>
-  </section>
-
-  <section id="timelineView" hidden>
-   <h1>Evidence Time Machine</h1>
-   <p class="sub">Watch a headline price stay identical while its governing qualification shifts—and verify whether an agent's earlier evidence fingerprint is still valid.</p>
-   <article>
-    <div class="row actions">
-     <label>Plan <select id="tmPlan"><option>Starter</option><option>Studio</option><option>Scale</option><option>Team</option></select></label>
-     <label>Limit $<input id="tmLimit" type="number" value="10" min="0" max="1000"></label>
-     <label>Prior fingerprint <input id="tmFp" type="text" placeholder="Optional SHA-256 prefix"></label>
-     <button id="tmRun" class="primary" type="button">Inspect Timeline ↗</button>
-    </div>
-   </article>
-   <div id="timelineOut"></div>
   </section>
 
   <section id="contradictionsView" hidden>
    <h1>Contradiction Intelligence</h1>
-   <p class="sub">Distinguishes compatible billing periods, outdated promotions, unverified external summaries, and direct contradictions using source precedence.</p>
+   <p class="sub">Distinguishes compatible billing periods, outdated promotions, unverified external claims, and direct contradictions.</p>
    <article>
     <div class="row actions">
      <button id="contraRun" class="primary" type="button">Analyze Multi-Source Claims ↗</button>
@@ -244,62 +289,117 @@
    <div id="contradictionsOut"></div>
   </section>
 
+  <!-- Search Battle 2.0 -->
   <section id="arenaView" hidden>
-   <h1>Search Battle Arena</h1>
-   <p class="sub">Head-to-head comparison across retrieval strategies on the same document and token budget.</p>
+   <h1>Search Battle 2.0</h1>
+   <p class="sub">Adjust budget, billing cycle, price limit, missing footnote, or conflict source and watch Conventional Search vs. ClauseKeep recalculate head-to-head.</p>
    <article>
     <div class="row actions">
      <label>Query <input id="arenaQuery" type="text" value="Starter monthly price"></label>
-     <label>Budget <select id="arenaBudget"><option>128</option><option selected>256</option><option>512</option></select></label>
-     <button id="arenaRun" class="primary" type="button">Run Battle Arena ↗</button>
+     <label>Budget <input type="range" id="arenaBudget" min="64" max="1024" step="64" value="256"><output id="arenaBudgetVal">256</output>t</label>
+     <label>Limit $<input id="arenaLimit" type="number" value="10" min="0" max="1000"></label>
+     <label>Billing <select id="arenaBilling"><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
+     <label>Condition <select id="arenaChange"><option value="separated">Separated Footnote</option><option value="missing">Remove Footnote</option><option value="conflict">Conflicting Claim</option></select></label>
+     <button id="arenaRun" class="primary" type="button">Run Battle 2.0 ↗</button>
     </div>
    </article>
    <div id="arenaOut"></div>
   </section>
 
+  <!-- Benchmarks + 104-Case Independent Evaluation -->
   <section id="labView" hidden>
-   <h1>Benchmark Laboratory</h1>
-   <p class="sub">30 controlled regression cases + 10 holdout cases + 12 diverse unseen-layout cases + separated-footnote equal-budget baseline.</p>
+   <h1>Independent Benchmarks &amp; Evaluation</h1>
+   <p class="sub">Zero silent budget increases across 64–2048 tokens: 104-case 10-domain independent evaluation + 30 controlled regression + 10 holdout + 12 diverse + 10 blind cases.</p>
    <div class="row actions">
-    <label>Evidence budget <select id="size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label>
+    <label>Exact Token Budget
+     <select id="size"><option>64</option><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select>
+    </label>
+    <label>Eval Split
+     <select id="evalSplit"><option value="all">All (104 cases)</option><option value="regression">Regression (54)</option><option value="challenge">Challenge (30)</option><option value="holdout">Holdout (20)</option></select>
+    </label>
     <button id="download" type="button">Export JSON ↓</button>
    </div>
    <div id="scores"></div>
   </section>
 
-  <section id="devView" hidden>
-   <h1>API &amp; MCP Reference</h1>
+  <!-- Time Machine 2.0 -->
+  <section id="timelineView" hidden>
+   <h1>Evidence Time Machine 2.0</h1>
+   <p class="sub">Compare two real document versions side-by-side or inspect simulated Northstar revisions to detect price increases, changed exceptions, and invalidated evidence fingerprints.</p>
    <article>
-    <h2>REST · POST /api/v1/search</h2>
-    <p>Send JSON with a query. Choose <code>fixture</code>, <code>live</code>, or <code>produck</code>, or pass <code>byoe</code> for custom documents. Only the evidence packet counts toward <code>budget</code>.</p>
-    <pre id="sample"></pre>
-    <div class="row actions">
-     <button id="copy" type="button">Copy fixture curl</button>
-     <a href="/api/v1/schema" target="_blank" rel="noopener">Inspect JSON schema ↗</a>
+    <div class="switch" style="margin-bottom:12px">
+     <button id="tmModeCustom" class="on" type="button">Compare Version V1 vs V2</button>
+     <button id="tmModeSim" type="button">Simulated Timeline (Dec 28–30)</button>
     </div>
-    <h3>Live documentation example</h3>
-    <pre id="sampleLive"></pre>
-    <button id="copyLive" type="button">Copy live curl</button>
-    <h3>Produck MCP multi-service workflow</h3>
-    <pre id="sampleProduck"></pre>
-    <button id="copyProduck" type="button">Copy Produck curl</button>
-    <h2>MCP · Streamable HTTP (POST /mcp)</h2>
-    <pre id="mcp"></pre>
-    <pre id="sampleMcp"></pre>
-    <button id="copyMcp" type="button">Copy MCP request</button>
-    <h2>Endpoints &amp; Statuses</h2>
-    <p><strong>Routes:</strong> <code>/health</code>, <code>/ready</code>, <code>/api/v1/schema</code>, <code>/api/v1/search</code>, <code>/api/v1/search/stream</code>, <code>/api/v1/challenge</code>, <code>/api/v1/report</code>, <code>/api/v1/arena</code>, <code>/api/v1/contradictions</code>, <code>/api/v1/time-machine</code>, <code>/api/v1/benchmark</code>, <code>/api/v1/produck/status</code>, <code>/api/v1/produck/replay</code>, <code>/api/v1/produck/intelligence</code>, <code>/mcp</code>.</p>
-    <p><strong>Statuses:</strong> <code>MATCH</code>, <code>EXCEEDS_LIMIT</code>, <code>SUPPORTED</code>, <code>UNSUPPORTED</code>, <code>REVIEW</code>, <code>NEEDS_CONTEXT</code>, <code>CONFLICT</code>, <code>BUDGET_TOO_SMALL</code>, <code>INSUFFICIENT_EVIDENCE</code>.</p>
+    <div id="tmCustomBox">
+     <div class="row actions">
+      <label>Query <input id="tmCustomQuery" type="text" value="Find hosting under $17 monthly" style="width:280px"></label>
+      <label>Limit $<input id="tmCustomLimit" type="number" value="17" min="0" max="1000"></label>
+     </div>
+     <div class="byoe-grid">
+      <label>Document V1 (Original) <textarea id="tmDocV1" rows="5"></textarea></label>
+      <label>Document V2 (Updated) <textarea id="tmDocV2" rows="5"></textarea></label>
+     </div>
+    </div>
+    <div id="tmSimBox" hidden>
+     <div class="row actions">
+      <label>Plan <select id="tmPlan"><option>Starter</option><option>Studio</option><option>Scale</option><option>Team</option></select></label>
+      <label>Limit $<input id="tmLimit" type="number" value="10" min="0" max="1000"></label>
+      <label>Prior fingerprint <input id="tmFp" type="text" placeholder="Optional SHA-256 prefix"></label>
+     </div>
+    </div>
+    <button id="tmRun" class="primary" type="button">Compare Revisions ↗</button>
    </article>
+   <div id="timelineOut"></div>
   </section>
 
+  <!-- Produck Workflow & Reuse Intelligence -->
   <section id="produckIntelView" hidden>
-   <h1>Produck Development &amp; Runtime Intelligence</h1>
-   <p class="sub">Verifiable runtime telemetry from Produck MCP <code>search()</code> + <code>execute()</code> calls alongside verified repository commits and automated test suites.</p>
+   <h1>Produck Workflow &amp; Reuse Intelligence</h1>
+   <p class="sub">Clear separation between Official Produck Development Harness Checks and Live Hosted Runtime Produck MCP Execution &amp; Replay Telemetry.</p>
    <div id="produckIntelOut"></div>
   </section>
 
-  <footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Evidence-aware search for agents</span></footer>
+  <!-- Developer & Agent Experience -->
+  <section id="devView" hidden>
+   <h1>Developer &amp; Agent Experience</h1>
+   <article>
+    <div class="row"><h2>OpenAPI 3.1.0 &amp; Schema</h2><a href="/api/v1/openapi.json" target="_blank" rel="noopener">Download OpenAPI JSON ↗</a></div>
+    <p>Integrate ClauseKeep via REST or Model Context Protocol (<code>POST /mcp</code>) exposing <code>search_evidence</code>, <code>list_sources</code>, <code>investigate_documents</code>, <code>compare_candidates</code>, <code>explain_decision</code>, and <code>verify_evidence</code>.</p>
+    <h3>Interactive API Playground (cURL / JavaScript / Python)</h3>
+    <div class="row actions">
+     <button type="button" id="devLangCurl" class="on">cURL</button>
+     <button type="button" id="devLangJs">JavaScript (fetch)</button>
+     <button type="button" id="devLangPy">Python (requests)</button>
+     <button type="button" id="copy">Copy Code</button>
+    </div>
+    <pre id="sample"></pre>
+    <h3>Agent-Ready Evidence Packet Example</h3>
+    <pre id="samplePacket"></pre>
+    <h3>MCP Request &amp; Produck Workflow Examples</h3>
+    <pre id="mcp"></pre>
+    <pre id="sampleMcp"></pre>
+    <pre id="sampleLive"></pre>
+    <pre id="sampleProduck"></pre>
+    <div class="row actions">
+     <button id="copyLive" type="button">Copy live curl</button>
+     <button id="copyProduck" type="button">Copy Produck curl</button>
+     <button id="copyMcp" type="button">Copy MCP request</button>
+     <a href="/api/v1/schema" target="_blank" rel="noopener">JSON Schema ↗</a>
+    </div>
+    <h3>Error Codes &amp; Rate Limits</h3>
+    <p><strong>Errors:</strong> <code>VALIDATION_ERROR (400)</code>, <code>INVALID_JSON (400)</code>, <code>AUTH_REQUIRED (401)</code>, <code>FORBIDDEN_ORIGIN (403)</code>, <code>PRESET_REQUIRED (403)</code>, <code>DEMO_LIMIT (429)</code>, <code>RATE_LIMITED (429 + Retry-After)</code>, <code>BUSY (429 concurrency)</code>.</p>
+   </article>
+  </section>
+
+  <!-- 7-Scene One-Click Judge Tour -->
+  <section id="tourGuideView" hidden>
+   <h1>One-Click Judge Tour (7 Interactive Scenes)</h1>
+   <p class="sub">Zero setup, zero API key required. Launch any scene directly to inspect ClauseKeep end-to-end.</p>
+   <div id="tourGuideOut"></div>
+  </section>
+
+  <footer>ClauseKeep &nbsp; / &nbsp; Quackathon 2026 <span>Search Engine for Agents</span></footer>
  </main>
 </div>
 </body>

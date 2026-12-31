@@ -112,7 +112,7 @@ app.use((req,res,next)=>{
  }
  next()
 },(req,res,next)=>{
- if(['/api/v1/search','/api/v1/search/stream','/api/v1/arena','/api/v1/challenge','/api/v1/report','/api/v1/documents/index','/api/v1/investigate','/api/v1/compare','/api/v1/explain'].includes(req.path))return byoeJson(req,res,next)
+ if(['/api/v1/search','/api/v1/search/stream','/api/v1/arena','/api/v1/challenge','/api/v1/report','/api/v1/documents/index','/api/v1/investigate','/api/v1/compare','/api/v1/explain','/api/v1/time-machine'].includes(req.path))return byoeJson(req,res,next)
  return smallJson(req,res,next)
 })
 
@@ -139,6 +139,7 @@ app.get('/api/v1/schema',(_,res)=>res.json({
   {method:'GET',path:'/health'},
   {method:'GET',path:'/ready'},
   {method:'GET',path:'/api/v1/schema'},
+  {method:'GET',path:'/api/v1/openapi.json'},
   {method:'GET',path:'/api/v1/benchmark?budget=256'},
   {method:'GET',path:'/api/v1/evaluation?budget=512'},
   {method:'GET',path:'/api/v1/produck/status'},
@@ -160,6 +161,33 @@ app.get('/api/v1/schema',(_,res)=>res.json({
  ]
 }))
 
+app.get('/api/v1/openapi.json',(req,res)=>res.json({
+ openapi:'3.1.0',
+ info:{title:'ClauseKeep API',version:'1.0.0',description:'Evidence-aware search, multi-document agent investigation, and constraint verification API.'},
+ servers:[{url:req.protocol+'://'+req.get('host')}],
+ paths:{
+  '/health':{get:{summary:'Health check'}},
+  '/ready':{get:{summary:'Readiness check'}},
+  '/api/v1/search':{post:{summary:'Verify single-document query under strict token budget'}},
+  '/api/v1/search/stream':{post:{summary:'NDJSON streaming search with pipeline milestones'}},
+  '/api/v1/documents/index':{post:{summary:'Index 1-12 documents into isolated session workspace'}},
+  '/api/v1/investigate':{post:{summary:'Cross-document constraint solver, entity resolution & dependency graph'}},
+  '/api/v1/compare':{post:{summary:'Compare extracted candidate offers side by side'}},
+  '/api/v1/explain':{post:{summary:'Explain selected/rejected candidates & counterfactuals'}},
+  '/api/v1/challenge':{post:{summary:'Independent dual-agent comparison with ablation & source spans'}},
+  '/api/v1/arena':{post:{summary:'Uniform-tokenizer 4-strategy Search Battle Arena'}},
+  '/api/v1/contradictions':{post:{summary:'Multi-source claim contradiction analyzer'}},
+  '/api/v1/time-machine':{post:{summary:'Snapshot & custom document revision diffing'}},
+  '/api/v1/benchmark':{get:{summary:'Controlled regression, holdout, diverse, and blind suites'}},
+  '/api/v1/evaluation':{get:{summary:'104-case 10-domain independent precision/recall/F1 evaluation'}},
+  '/api/v1/produck/workflow':{post:{summary:'Hosted Produck MCP search() + execute() workflow'}},
+  '/api/v1/produck/replay':{post:{summary:'Verified Produck MCP execute-only replay'}},
+  '/api/v1/produck/intelligence':{get:{summary:'Development & Runtime Produck telemetry'}},
+  '/api/v1/report':{post:{summary:'Export Markdown or JSON audit report'}},
+  '/mcp':{post:{summary:'Stateless Streamable HTTP MCP server'}}
+ }
+}))
+
 app.get('/api/v1/produck/status',(_,res)=>res.json({
  configured:Boolean(serverKey()||demoKey()),sharedPresets:demoKey()?presets:[],
  endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,
@@ -175,7 +203,7 @@ app.get('/api/v1/produck/intelligence',(_,res)=>res.json({
  ...getProduckTelemetry(),
  verification:{
   gitHistory:gitCommits,
-  testSuites:['indexer.test.js','engine.test.js','scope.test.js','bench.test.js','produck.test.js','server.test.js','mcp.test.js']
+  testSuites:['constraints.test.js','indexer.test.js','engine.test.js','investigator.test.js','scope.test.js','bench.test.js','produck.test.js','server.test.js','mcp.test.js']
  }
 }))
 
@@ -276,24 +304,44 @@ app.post('/api/v1/contradictions',(req,res)=>{
  res.json(analyzeContradictions(claims))
 })
 
-app.post('/api/v1/time-machine',(req,res)=>{
- const planName=z.enum(['Starter','Studio','Scale','Launch','Creator','Agency','Solo','Team']).default('Starter').parse(req.body?.plan||'Starter')
- const limit=z.number().min(0).max(100000).default(10).parse(req.body?.limit??10)
+app.post('/api/v1/time-machine',async(req,res)=>{
+ const limit=z.number().min(0).max(100000).default(17).parse(req.body?.limit??10)
  const billing=z.enum(['monthly','annual']).default('monthly').parse(req.body?.billing||'monthly')
+ if(req.body?.docV1&&req.body?.docV2){
+  const q=String(req.body?.query||'Find options within budget').slice(0,240)
+  const d1=await resolveByoeDoc({format:req.body.docV1.format||'html',content:req.body.docV1.content||''})
+  const d2=await resolveByoeDoc({format:req.body.docV2.format||'html',content:req.body.docV2.content||''})
+  const r1=evaluate({query:q,limit,billing,limitExplicit:true,billingExplicit:true},{...d1,url:'revision://v1'})
+  const r2=evaluate({query:q,limit,billing,limitExplicit:true,billingExplicit:true},{...d2,url:'revision://v2'})
+  const t1=new Set(r1.trace.evidence.map(n=>n.text)),t2=new Set(r2.trace.evidence.map(n=>n.text))
+  const addedConditions=[...t2].filter(x=>!t1.has(x)),removedConditions=[...t1].filter(x=>!t2.has(x))
+  const p1=r1.price??r1.trace.matrix?.[0]?.price??null,p2=r2.price??r2.trace.matrix?.[0]?.price??null
+  const ex1=new Set(r1.trace.matrix?.flatMap(m=>m.exceptions||[])||[]),ex2=new Set(r2.trace.matrix?.flatMap(m=>m.exceptions||[])||[])
+  const prevDecision=r1.decisionState||r1.status,updatedDecision=r2.decisionState||r2.status
+  return res.json({
+   mode:'CUSTOM_VERSION_DIFF',query:q,limit,billing,
+   v1:{fingerprint:r1.fingerprint,status:r1.status,decision:prevDecision,price:p1,reason:r1.reason},
+   v2:{fingerprint:r2.fingerprint,status:r2.status,decision:updatedDecision,price:p2,reason:r2.reason},
+   versionDiff:{
+    priceV1:p1,priceV2:p2,
+    priceDelta:p1!==null&&p2!==null?+(p2-p1).toFixed(2):null,
+    addedConditions,removedConditions,
+    addedExceptions:[...ex2].filter(x=>!ex1.has(x)),
+    removedExceptions:[...ex1].filter(x=>!ex2.has(x)),
+    decisionFlipped:prevDecision!==updatedDecision,
+    packetInvalidated:r1.fingerprint!==r2.fingerprint
+   }
+  })
+ }
+ const planName=z.enum(['Starter','Studio','Scale','Launch','Creator','Agency','Solo','Team']).default('Starter').parse(req.body?.plan||'Starter')
  const priorFingerprint=typeof req.body?.priorFingerprint==='string'?req.body.priorFingerprint:null
  const prices={Starter:[9,15],Studio:[18,24],Scale:[39,55],Launch:[6,11],Creator:[13,19],Agency:[65,80],Solo:[4,7],Team:[29,45]}
  const [a,m]=prices[planName]
- const makeDoc=(note,date)=>({
-  url:`snapshot:${planName}/${date}`,
-  fetched:date,
-  html:`<main><h1>Northstar · ${planName}</h1><p>${planName} costs $${a} per month<a href="#t0">*</a></p><aside id="t0">${note}</aside></main>`
- })
  // Evaluate timeline snapshots deterministically using Northstar fixture mechanics
  const dec28=evaluate({query:planName+' monthly price',billing,limit},{html:`<main><h1>Northstar · Subscription pricing</h1><section><h2>${planName} plan</h2><p>${planName} costs $${a} per month<a href="#t0">*</a></p><aside id="t0">* $${a} available on monthly or annual billing. Monthly billing costs $${a}.</aside></section></main>`,url:`snapshot:${planName}/2026-12-28`,fetched:'2026-12-28'})
  const dec29=evaluate({query:planName+' monthly price',billing,limit},{html:`<main><h1>Northstar · Subscription pricing</h1><section><h2>${planName} plan</h2><p>${planName} costs $${a} per month<a href="#t0">*</a></p><aside id="t0">* $${a} promotional monthly billing extended. Monthly billing costs $${a}.</aside></section></main>`,url:`snapshot:${planName}/2026-12-29`,fetched:'2026-12-29'})
  const dec30=evaluate({query:planName+' monthly price',billing,limit})
  const mkEntry=(date,label,r,prev)=>{
-  const eligible=r.status==='MATCH'||(r.status==='REVIEW'&&a<=limit)
   const actPrice=r.price??a
   const status=actPrice<=limit?'MATCH':'EXCEEDS_LIMIT'
   return {
@@ -314,7 +362,7 @@ app.post('/api/v1/time-machine',(req,res)=>{
   stillValid:priorFingerprint===latest.fingerprint,
   verdict:priorFingerprint===latest.fingerprint?'STILL_SUPPORTED':'INVALIDATED_NEEDS_RERETRIEVAL'
  }:null
- res.json({plan:planName,billing,limit,entries,fingerprintCheck})
+ res.json({mode:'SIMULATED_REVISION',plan:planName,billing,limit,entries,fingerprintCheck,versionDiff:{priceV1:a,priceV2:m,priceDelta:m-a,decisionFlipped:s1.eligible!==s3.eligible,packetInvalidated:s1.fingerprint!==s3.fingerprint}})
 })
 
 function serverKey(){
