@@ -82,8 +82,67 @@
       "passed": true
     }
   ],
+  "developmentCheck": {
+    "workflow": "produck-node-release-checks",
+    "version": 1,
+    "observedAt": "2026-12-31T18:14:46Z",
+    "commit": "49e559df52ece90dfb66e2a486fefef217f2981c",
+    "registryStatus": "unverified",
+    "successfulRuns": 0,
+    "mode": "JUDGMENT_ONLY",
+    "stages": [
+      {
+        "label": "Preflight",
+        "flag": "--before",
+        "ask": [
+          1,
+          2
+        ],
+        "exitCode": 2,
+        "passed": 0,
+        "failed": 0
+      },
+      {
+        "label": "Repository and audit",
+        "flag": "--phase phase-1",
+        "ask": [
+          3
+        ],
+        "exitCode": 2,
+        "passed": 0,
+        "failed": 0
+      },
+      {
+        "label": "Tests and deployment",
+        "flag": "--phase phase-2",
+        "ask": [
+          4
+        ],
+        "exitCode": 2,
+        "passed": 0,
+        "failed": 0
+      },
+      {
+        "label": "Completion",
+        "flag": "--done",
+        "ask": [
+          3,
+          4
+        ],
+        "exitCode": 2,
+        "passed": 0,
+        "failed": 0
+      }
+    ],
+    "judgments": [
+      "Repository, Git, Node, npm, dependencies and curl available",
+      "Health and readiness reachable",
+      "Clean main tracking origin/main. Production audit found 0 known vulnerabilities.",
+      "58 tests passed, 0 failed, 0 skipped. Health and readiness returned HTTP 200 with ok = true."
+    ]
+  },
   "developmentDiagnostics": {
-    "observedAt": "2026-12-31T18:10:36Z",
+    "observedAt": "2026-12-31T18:15:10Z",
     "version": "0.2.0-911.1",
     "releaseQA": {
       "observedAt": "2026-12-31T18:10:41Z",
@@ -103,7 +162,7 @@
     "daemonOk": true,
     "traceUploadOk": true,
     "hostedJudgeLinked": true,
-    "personalWorkflowsCount": 0,
+    "personalWorkflowsCount": 1,
     "networkServicesMatched": 0
   }
 }

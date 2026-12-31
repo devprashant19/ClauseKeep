@@ -619,10 +619,17 @@ async function loadProduckIntel(){
  }
  const rt=d.runtime,proof=d.verifiedReplayProof,dev=d.developmentVerification,dh=dev?.diagnostics
  const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No runtime Produck calls yet in this container instance — click Run Live Cold + Replay Check below.</span>'
- const qa=dh?.releaseQA
+ const qa=dh?.releaseQA,check=dev?.officialCheck
  const devHtml=`<article id="developmentVerification">
-  <div class="row"><h2>Development workflow replay</h2><span class="tag warn">${dh?'Awaiting saved workflow':'No harness report'}</span></div>
-  <p>Official <code>produck check</code> has no recorded run for this release. Development pass rate, turns and time savings are unavailable.</p>
+  <div class="row"><h2>Development workflow replay</h2><span class="tag warn">${check?'Agent reviewed':'No harness report'}</span></div>
+  ${check?`<p><strong>${esc(check.workflow)} · v${check.version}</strong> · <a href="https://github.com/devprashant19/ClauseKeep/commit/${esc(check.commit)}" target="_blank" rel="noopener">${esc(check.commit.slice(0,7))}</a> · ${esc(check.observedAt)}</p>
+  <p>Both QA phases completed. Produck returned <code>ASK</code> for every criterion. The agent reviewed the command output. Produck recorded no automated verdict.</p>
+  ${metrics([['Registry status',esc(check.registryStatus)],['Registered successes',check.successfulRuns],['Agent judgments',check.judgments.length],['Automated passes',check.stages.reduce((n,s)=>n+s.passed,0)]])}
+  <details id="harnessEvidence"><summary>Review the four checks and harness totals</summary>
+   <ol>${check.judgments.map(j=>'<li>'+esc(j)+'</li>').join('')}</ol>
+   ${check.stages.map(s=>`<p><strong>${esc(s.label)}</strong> <code>${esc(s.flag)}</code> · exit ${s.exitCode}<br>${s.passed} passed · ${s.failed} failed · ASK ${s.ask.map(i=>'check-'+i).join(', ')}</p>`).join('')}
+   <p class="sub">Completion repeats checks 3 and 4. Exit 2 means the harness deferred judgment. No automated pass rate or time savings are available.</p>
+  </details>`:''}
   ${dh?`<h3>Local Produck diagnostics · v${esc(dh.version)}</h3>
    <p class="sub">Snapshot from <code>produck doctor</code> and workflow discovery · ${esc(dh.observedAt)}. These checks measure the installation.</p>
    ${metrics([
@@ -634,7 +641,7 @@ async function loadProduckIntel(){
     ['Saved workflows',dh.personalWorkflowsCount],
     ['Matching network services',dh.networkServicesMatched]
    ])}
-   <details><summary>Why replay is pending</summary><p>Discovery found no saved QA variant at the time of this snapshot. Produck needs a saved variant for its preflight, phase and completion checks. The installation reported one history error and a warning for earlier tasks.</p></details>`:''}
+   <p class="sub">History mapping reported one error. Earlier task errors triggered a warning.</p>`:''}
  </article>`
  const qaHtml=qa?`<article id="releaseQa"><div class="row"><h2>Release QA</h2><span class="tag">Independent checks</span></div>
   <p class="sub">Tested <a href="https://github.com/devprashant19/ClauseKeep/commit/${esc(qa.commit)}" target="_blank" rel="noopener">${esc(qa.commit.slice(0,7))}</a> · ${esc(qa.observedAt)} · Excluded from Produck replay metrics</p>

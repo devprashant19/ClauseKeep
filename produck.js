@@ -14,7 +14,11 @@ try{
 
 // Installation health and hosted API replays cannot prove a development run.
 const developmentDiagnostics=verifiedReplayProof?.developmentDiagnostics??null
-if(verifiedReplayProof)delete verifiedReplayProof.developmentDiagnostics
+const developmentCheck=verifiedReplayProof?.developmentCheck??null
+if(verifiedReplayProof){
+ delete verifiedReplayProof.developmentDiagnostics
+ delete verifiedReplayProof.developmentCheck
+}
 
 const runtimeStats={
  totalRuns:0,
@@ -52,9 +56,9 @@ export function getProduckTelemetry(){
   },
   verifiedReplayProof,
   developmentVerification:{
-   status:developmentDiagnostics?'NO_SAVED_VARIANT':'UNAVAILABLE',
+   status:developmentCheck?.mode??'UNAVAILABLE',
    diagnostics:developmentDiagnostics,
-   officialCheck:null,
+   officialCheck:developmentCheck,
    reuseLift:null
   }
  }
