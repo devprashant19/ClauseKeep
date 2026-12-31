@@ -167,9 +167,9 @@
   },
   "developmentRegistry": {
     "workflow": "produck-node-release-checks",
-    "version": 1,
+    "version": 3,
     "status": "unverified",
-    "successfulRuns": 0,
-    "observedAt": "2026-12-31T18:23:13Z"
+    "successfulRuns": 1,
+    "observedAt": "2026-12-31T18:35:25Z"
   }
 }
