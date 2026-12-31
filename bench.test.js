@@ -76,3 +76,10 @@ test('matching status cannot conceal wrong provider, extra candidates or wrong a
  assert.equal(grade([['Elm',40]]),false)
  assert.equal(grade([['Pine',40],['Elm',40]]),false)
 })
+
+test('arena conditions change actual fixture evidence',()=>{
+ for(const [change,status] of [['missing','INSUFFICIENT_EVIDENCE'],['conflict','CONFLICT'],['normal','EXCEEDS_LIMIT']]){
+  const result=runBattleArena({change})
+  assert.equal(result.strategies.at(-1).status,status)
+ }
+})

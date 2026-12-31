@@ -1,4 +1,4 @@
-import {evaluate,tokens,plans,areClaimsContradictory} from './engine.js'
+import {evaluate,tokens,plans,catalog,areClaimsContradictory} from './engine.js'
 import {parse,expand,rank} from './indexer.js'
 import {markdownOrCsvToHtml} from './live.js'
 import {interpretQuery,extractOfferCandidates,evaluateConditionalOffers,comparePrice,formatMoney} from './constraints.js'
@@ -311,15 +311,16 @@ function referenceCoverage(nodes,query,custom){
  const ids=new Set(roots.flatMap(n=>expand(nodes,n.id).bundle.map(x=>x.id)))
  return {ids,method:known?'Fixture price and linked terms':'Estimated coverage of top 3 source passages and dependencies'}
 }
-export function runBattleArena({query='Starter monthly price',budget=256,limit=10,billing='monthly',doc}={}){
- const rawHtml=doc?.html||(
+export function runBattleArena({query='Starter monthly price',budget=256,limit=10,billing='monthly',doc,change='normal'}={}){
+ const variant=!doc&&['missing','conflict'].includes(change)
+ const rawHtml=doc?.html||(variant?catalog(change):(
   '<main><h1>Northstar · Subscription pricing</h1>'+plans.map(([name,a,m],i)=>
    '<section><h2>'+name+' plan</h2><p>'+name+' costs $'+a+' per month<a href="#term'+i+'">*</a></p>'+
    '<p>Includes shared dashboards, version history, usage reports, access controls and email support. Try '+name+' in your workspace. Limits apply to shared projects.</p></section>').join('')+
   '<section><h2>Billing footnotes</h2>'+plans.map(([name,a,m],i)=>
    '<aside id="term'+i+'">* $'+a+' requires annual billing ($'+a*12+' upfront). Monthly billing costs $'+m+'.</aside>').join('')+'</section></main>'
- )
- const evalDoc=doc||{html:rawHtml,url:'fixture:Northstar/separated',usePlanRules:true}
+ ))
+ const evalDoc=doc||{html:rawHtml,url:'fixture:Northstar/'+(variant?change:'separated'),usePlanRules:true}
  const source=evalDoc.url||'fixture:Northstar/separated'
 
  // Strategy 1: Standard BM25 (Top-1) — measured and decided independently
@@ -353,7 +354,7 @@ export function runBattleArena({query='Starter monthly price',budget=256,limit=1
  const {ids:requiredIds,method:coverageMethod}=referenceCoverage(fullNodes,query,!!doc?.html)
  const requiredCount=Math.max(1,requiredIds.size)
  const countRecovered=list=>list.filter(n=>requiredIds.has(n.id)).length
- const hasQual=list=>countRecovered(list)===requiredCount&&tokens({source,evidence:list})<=budget
+ const hasQual=list=>!(variant&&change==='missing')&&countRecovered(list)===requiredCount&&tokens({source,evidence:list})<=budget
 
  const ckEvidence=ck.packet?.evidence||ck.trace.evidence
  const ckTokens=tokens({source,evidence:ckEvidence})

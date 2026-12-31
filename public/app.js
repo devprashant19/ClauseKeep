@@ -508,12 +508,8 @@ $('contraRun').onclick=runContradictions
 
 // Battle Arena 2.0
 $('arenaBudget').oninput=()=>$('arenaBudgetVal').textContent=$('arenaBudget').value
-function buildArenaByoe(cond){
- if(cond==='missing')return {format:'html',content:`<main><h1>Northstar Pricing</h1><section><h2>Starter plan</h2><p>Starter costs $9 per month.</p><p>Included seats: 1.</p></section></main>`}
- if(cond==='conflict')return {format:'html',content:`<main><h1>Northstar Pricing</h1><section><h2>Starter plan</h2><p>Starter costs $9 per month<a href="#s">*</a>.</p><aside id="s">* Monthly billing costs $15/mo. Third-party blog claims $12/mo.</aside></section></main>`}
- return undefined
-}
 async function runArena(){
+ try{
  $('arenaOut').innerHTML='<article>Running 4 independent retrieval strategies…</article>'
  const cond=$('arenaChange').value
  const body={
@@ -522,15 +518,16 @@ async function runArena(){
   limit:+$('arenaLimit').value,
   billing:$('arenaBilling').value
  }
- const byoe=buildArenaByoe(cond)
- if(byoe)body.byoe=byoe
+ body.change=cond==='separated'?'normal':cond
  const resp=await fetch('/api/v1/arena',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  const d=await resp.json()
+ if(!resp.ok)throw Error(d.error||'Search Battle failed')
  $('arenaOut').innerHTML=`<article class="hero"><div class="row"><small>SEARCH BATTLE 2.0 · ${esc(cond.toUpperCase())}</small><span class="tag safe">${esc(d.uniformTokenMethod||'cl100k_base')}</span></div>
  <h2>${esc(d.query)} @ ${d.budget} tokens (Limit $${body.limit}, ${esc(body.billing)})</h2>
  <p class="sub">Zero shared timing or cross-derived answers — each retriever runs independently against identical documents and budgets.</p>
  <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Strategy</th><th>Tokens</th><th>Spans</th><th>Qualification</th><th>Decision</th><th>Latency</th><th>Est. $/1k calls</th></tr></thead>
  <tbody>${d.strategies.map(s=>`<tr><td><strong>${esc(s.name)}</strong></td><td>${s.tokens}</td><td>${s.spansRecovered} / ${s.requiredSpans}</td><td>${s.qualificationPreserved?'✓ Preserved':'✕ Missed'}</td><td>${esc(s.decision)}<br><small class="sub">${esc(s.reason||'')}</small></td><td>${s.ms} ms</td><td>$${s.estCostPer1kUsd}</td></tr>`).join('')}</tbody></table></div></article>`
+ }catch(e){$('arenaOut').textContent=e.message}
 }
 $('arenaRun').onclick=runArena
 

@@ -268,7 +268,7 @@ app.post('/api/v1/arena',async(req,res)=>{
  const parsed=schema.partial({query:true}).parse(req.body||{})
  const query=parsed.query||'Starter monthly price'
  const doc=await resolveByoeDoc(parsed.byoe)
- res.json(runBattleArena({query,budget:parsed.budget||256,limit:parsed.limit??10,billing:parsed.billing||'monthly',doc}))
+ res.json(runBattleArena({query,change:parsed.change,budget:parsed.budget||256,limit:parsed.limit??10,billing:parsed.billing||'monthly',doc}))
 })
 
 app.post('/api/v1/challenge',async(req,res)=>{
