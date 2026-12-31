@@ -369,8 +369,9 @@ export function evaluate(input,doc={}){
    const paidCell=httpRow&&paidHdr?bundle.find(n=>n.kind==='cell'&&n.refs.includes(httpRow.id)&&n.refs.includes(paidHdr.id)):null
    if(freeCell&&paidCell){
     if(planTier==='unknown'){
-     status='NEEDS_CONTEXT'
-     reason='Are you running on Cloudflare Workers Free or Workers Paid?'
+     status=/\b(?:my|our|can I|can we)\b/i.test(query)?'NEEDS_CONTEXT':'SUPPORTED'
+     reason='CPU time per HTTP request — Workers Free: '+freeCell.text+'. Workers Paid: '+paidCell.text+'.'
+     if(status==='NEEDS_CONTEXT')reason+=' Which plan are you using?'
     }else if(planTier==='free'){
      status='SUPPORTED'
      reason='Workers Free CPU time limit: '+freeCell.text+' per HTTP request.'
