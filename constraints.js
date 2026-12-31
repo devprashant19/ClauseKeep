@@ -458,7 +458,9 @@ export function parseOfferText(name,text){
 
  // Additional reasoning: per-seat, minimum seats, intro/renewal rates, hidden setup/onboarding fees, refund days, SLA %
  const perSeat=/(?:per\s+(?:seat|user|member)|\/(?:seat|user))/i.test(text)
- const minSeatsM=text.match(/\bmin(?:imum)?\s*(\d+)\s*(?:seats?|users?|licenses?)\b/i)
+ const minSeatsM=text.match(/\bmin(?:imum)?\.?\s*(?:(?:purchase|order|commitment|quantity)\s*)?(?:(?:is|of|:)\s*)?(\d+)\s*(?:seats?|users?|licenses?|members?)\b/i)
+ const capacity=text.match(/\b(?:includes?|supports?|up to|maximum(?: of)?|limited to|for)\s+(\d+)\s+(?:seats?|users?|members?|licenses?)\b/i)||text.match(/\b(\d+)\s+(?:seats?|users?|members?|licenses?)\s+included\b/i)
+ const unlimited=/\bunlimited\s+(?:seats|users|members|licenses)\b/i.test(text)
  const introM=text.match(new RegExp(`(?:introductory|promo(?:tional)?|first\\s+\\d+\\s+months?)[^\\d$€£₹]*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)`,'i'))
  const renewM=text.match(new RegExp(`(?:renews\\s+at|then)\\s*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)`,'i'))
  const hiddenFeeM=text.match(new RegExp(`(${curPat})?\\s*(\\d+(?:\\.\\d+)?)?\\s*(?:setup|onboarding|activation)\\s+fee`,'i'))
@@ -480,7 +482,7 @@ export function parseOfferText(name,text){
   monthlyPrice,
   annualPrice,
   listedPrice,
-  perSeat,
+  perSeat,seatCapacity:capacity?Number(capacity[1]):null,unlimited,
   minSeats:minSeatsM?Number(minSeatsM[1]):1,
   introPrice:introM?Number(introM[2]):null,
   renewalPrice:renewM?Number(renewM[2]):null,
@@ -602,6 +604,15 @@ export function evaluateConditionalOffers(candidates,constraints){
   if(decision==='ELIGIBLE'&&constraints.seats&&c.minSeats>constraints.seats){
    decision='REJECTED'
    reasons.push(`Minimum ${c.minSeats} seats required (requested ${constraints.seats})`)
+  }
+  if(decision==='ELIGIBLE'&&constraints.seats){
+   if(c.seatCapacity!=null&&constraints.seats>c.seatCapacity){
+    decision='REJECTED'
+    reasons.push('Only '+c.seatCapacity+' seats supported')
+   }else if(!c.perSeat&&!c.unlimited&&c.seatCapacity==null){
+    decision='NEEDS_EVIDENCE'
+    reasons.push('No capacity evidence for '+constraints.seats+' seats')
+   }
   }
   if(decision==='ELIGIBLE'&&constraints.noHiddenFees&&c.hasHiddenFee){
    decision='REJECTED'

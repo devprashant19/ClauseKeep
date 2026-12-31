@@ -235,7 +235,7 @@ export function evaluate(input,doc={}){
     if(constraints.intent==='feature_check'){
      status=eligible.length?'SUPPORTED':(allNeedEvidence?'INSUFFICIENT_EVIDENCE':'UNSUPPORTED')
     }else{
-     status=eligible.length?'MATCH':((allNeedEvidence||(anyMissing&&!matrix.some(m=>m.decision==='REJECTED'&&!/annual/i.test(m.reason))))&&constraints.requiredFeatures.length?'INSUFFICIENT_EVIDENCE':'UNSUPPORTED')
+     status=eligible.length?'MATCH':((allNeedEvidence||(anyMissing&&!matrix.some(m=>m.decision==='REJECTED'&&!/annual/i.test(m.reason))))&&(constraints.requiredFeatures.length||constraints.seats)?'INSUFFICIENT_EVIDENCE':'UNSUPPORTED')
     }
     reason=eligible.length
      ?(constraints.intent==='feature_check'

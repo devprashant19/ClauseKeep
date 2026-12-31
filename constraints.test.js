@@ -193,3 +193,12 @@ test('distinguish denial, unrelated denials and silence',()=>{
  assert.equal(matchTermInText('sso','SSO included. MFA not included.'),true)
  assert.equal(matchTermInText('sso','Includes MFA.'),null)
 })
+
+import {parseOfferText,evaluateConditionalOffers} from './constraints.js'
+test('seat capacity and minimum payable cost',()=>{
+ const check=t=>evaluateConditionalOffers([{...parseOfferText('PineHost','Costs $8/month '+t),missing:[],evidence:[]}],interpretQuery('Find hosting under $10 monthly for 3 seats'))[0]
+ assert.equal(check('with monthly billing.').decision,'NEEDS_EVIDENCE')
+ assert.equal(check('per seat. Minimum purchase is 5 seats.').price,40)
+ assert.equal(check('includes 5 users').decision,'ELIGIBLE')
+ assert.equal(check('up to 2 seats').decision,'REJECTED')
+})
