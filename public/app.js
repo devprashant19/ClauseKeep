@@ -43,6 +43,8 @@ function showView(view,guided=false){
  }
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view))
  if(guided&&['lab','timeline','contradictions','arena','produckIntel'].includes(view))return
+ if(view==='challenge'&&!guided&&!lastChallenge)runChallenge()
+ if(['studio','simulator','xray'].includes(view)&&!lastResult&&!guided&&mode==='fixture'&&!activeByoe)run()
  if(view==='lab')lab()
  if(view==='simulator')renderSimulator()
  if(view==='xray')renderXray()
@@ -1107,8 +1109,8 @@ const TOUR_FEATURES=[
   badge:'104 CASES · 10 DOMAINS',
   title:'13. 104-Case Independent Benchmarks (64–2048 Exact Tokens)',
   summary:'Measures Decision Accuracy, Precision, Recall, F1, Exception Recall, False Approval Rate, Abstention Accuracy & P50/P95 latency across 6 exact budgets.',
-  solves:'Proves zero silent budget increases and exposes competitor false approvals (31.6% fixed window) vs. ClauseKeep 0% false-approval rate.',
-  how:'evaluation/runner.js tests Regression (54), Challenge (30), and Holdout (20) splits plus 30/10/12/10 regression/holdout/diverse/blind suites.',
+  solves:'Compare observed false approvals and budget refusals across the selected labeled cases.',
+  how:'evaluation/runner.js tests Regression (45), Challenge (31), and Holdout (28) splits plus 30/10/12/10 regression/holdout/diverse/blind suites.',
   tryIt:'Switch Exact Token Budget (64 vs 256 vs 512) and Eval Split to inspect precision, recall, and latency per domain.',
   setup:()=>{$('size').value='512';$('evalSplit').value='all';lab()}
  },
@@ -1274,7 +1276,7 @@ $('tourLaunchBtn').onclick=()=>{showView('tourGuide');$('tourGuideView').scrollI
 const qp=new URLSearchParams(location.search)
 if(qp.has('q')||qp.has('mode')){
  const m=qp.get('mode')
- showView('studio')
+ showView('studio',true)
  restore({
   ...initial,
   mode:['fixture','live','produck'].includes(m)?m:'fixture',
@@ -1293,6 +1295,4 @@ if(qp.has('q')||qp.has('mode')){
  showView('investigation')
  invDocs=INV_PRESET.map(x=>({...x}))
  runInvestigation()
- runChallenge()
- run()
 }
