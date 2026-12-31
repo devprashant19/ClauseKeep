@@ -6,6 +6,7 @@ import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/st
 import {search,sourcesList,markdownOrCsvToHtml,resolveByoeDoc} from './live.js'
 import {benchmark,runBattleArena,runAgentChallenge,buildAuditMarkdown} from './bench.js'
 import {runIndependentEvaluation,SUPPORTED_BUDGETS} from './evaluation/runner.js'
+import {indexDocuments,investigateDocuments,buildExplainWhy,verifyWorkspaceEvidence} from './investigator.js'
 import {evaluate} from './engine.js'
 import {analyzeContradictions,DEFAULT_CONFLICT_SCENARIO} from './contradictions.js'
 import {runProduckWorkflow,runProduckReplay,ProduckError,DEFAULT_PRODUCK_URL,getProduckTelemetry} from './produck.js'
@@ -28,11 +29,31 @@ export const schema=z.object({
  limit:z.number().min(0).max(100000).default(10),
  excludedNodeIds:z.array(z.string().max(32)).max(50).default([]),
  byoe:z.object({
-  format:z.enum(['html','markdown','csv','pdf']).default('html'),
+  format:z.enum(['html','markdown','csv','text','pdf']).default('html'),
   content:z.string().max(400000).optional(),
   url:z.string().url().max(500).optional()
  }).optional()
 })
+
+const docItemSchema=z.object({
+ name:z.string().trim().min(1).max(120).optional(),
+ format:z.enum(['html','markdown','csv','text','pdf','url']).default('html'),
+ content:z.string().max(400000).optional(),
+ url:z.string().url().max(500).optional()
+})
+const investigateSchema=z.object({
+ query:z.string().trim().min(2).max(240),
+ sessionId:z.string().trim().min(1).max(64).default('default'),
+ sortBy:z.enum(['cheapest_eligible','highest_coverage','lowest_upfront','best_optional','lowest_renewal']).default('cheapest_eligible'),
+ budget:z.number().int().min(32).max(4096).default(1024),
+ limit:z.number().min(0).max(100000).default(10),
+ billing:z.enum(['annual','monthly']).default('monthly'),
+ excludedNodeIds:z.array(z.string().max(48)).max(60).default([]),
+ documents:z.array(docItemSchema).max(12).optional()
+})
+
+let activeExtractionJobs=0
+const MAX_EXTRACTION_JOBS=8
 
 const STATUSES=[
  'MATCH','EXCEEDS_LIMIT','SUPPORTED','UNSUPPORTED','REVIEW',
@@ -91,7 +112,7 @@ app.use((req,res,next)=>{
  }
  next()
 },(req,res,next)=>{
- if(['/api/v1/search','/api/v1/search/stream','/api/v1/arena','/api/v1/challenge','/api/v1/report'].includes(req.path))return byoeJson(req,res,next)
+ if(['/api/v1/search','/api/v1/search/stream','/api/v1/arena','/api/v1/challenge','/api/v1/report','/api/v1/documents/index','/api/v1/investigate','/api/v1/compare','/api/v1/explain'].includes(req.path))return byoeJson(req,res,next)
  return smallJson(req,res,next)
 })
 
@@ -124,6 +145,10 @@ app.get('/api/v1/schema',(_,res)=>res.json({
   {method:'GET',path:'/api/v1/produck/intelligence'},
   {method:'POST',path:'/api/v1/search'},
   {method:'POST',path:'/api/v1/search/stream'},
+  {method:'POST',path:'/api/v1/documents/index'},
+  {method:'POST',path:'/api/v1/investigate'},
+  {method:'POST',path:'/api/v1/compare'},
+  {method:'POST',path:'/api/v1/explain'},
   {method:'POST',path:'/api/v1/arena'},
   {method:'POST',path:'/api/v1/challenge'},
   {method:'POST',path:'/api/v1/report'},
@@ -173,6 +198,42 @@ app.get('/api/v1/evaluation',(req,res)=>{
  const key=budget+':'+split
  if(!evalRuns.has(key))evalRuns.set(key,runIndependentEvaluation(budget,{split}))
  res.json(evalRuns.get(key))
+})
+
+app.post('/api/v1/documents/index',async(req,res)=>{
+ if(activeExtractionJobs>=MAX_EXTRACTION_JOBS)return res.status(429).json({error:'Extraction concurrency limit reached. Retry shortly.',code:'BUSY'})
+ activeExtractionJobs++
+ try{
+  const body=z.object({sessionId:z.string().trim().min(1).max(64).default('default'),replace:z.boolean().default(true),documents:z.array(docItemSchema).min(1).max(12)}).parse(req.body||{})
+  const docs=await indexDocuments(body.documents,{sessionId:body.sessionId,replace:body.replace})
+  res.json({sessionId:body.sessionId,documents:docs})
+ }finally{activeExtractionJobs--}
+})
+
+app.post('/api/v1/investigate',async(req,res)=>{
+ if(activeExtractionJobs>=MAX_EXTRACTION_JOBS)return res.status(429).json({error:'Extraction concurrency limit reached.',code:'BUSY'})
+ activeExtractionJobs++
+ try{
+  const parsed=investigateSchema.parse(req.body||{})
+  const out=await investigateDocuments({
+   ...parsed,
+   limitExplicit:Object.prototype.hasOwnProperty.call(req.body||{},'limit'),
+   billingExplicit:Object.prototype.hasOwnProperty.call(req.body||{},'billing')
+  })
+  res.json(out)
+ }finally{activeExtractionJobs--}
+})
+
+app.post('/api/v1/compare',async(req,res)=>{
+ const parsed=investigateSchema.parse(req.body||{})
+ const out=await investigateDocuments({...parsed})
+ res.json({query:out.query,status:out.status,decisionState:out.decisionState,matrix:out.matrix,entityResolution:out.entityResolution,explanations:out.explanations})
+})
+
+app.post('/api/v1/explain',async(req,res)=>{
+ const parsed=investigateSchema.parse(req.body||{})
+ const out=await investigateDocuments({...parsed})
+ res.json({query:out.query,status:out.status,reason:out.reason,explanations:out.explanations,trustIndicators:out.trustIndicators,dependencyGraph:out.dependencyGraph})
 })
 
 app.post('/api/v1/arena',async(req,res)=>{
@@ -356,6 +417,31 @@ app.post('/mcp',async(req,res)=>{
    produck:{endpoint:process.env.PRODUCK_MCP_URL||DEFAULT_PRODUCK_URL,configured:Boolean(serverKey()||demoKey()),sharedPresets:demoKey()?presets:[]}
   })}]
  }))
+ server.registerTool('investigate_documents',{
+  description:'Index multiple documents (HTML, Markdown, CSV, PDF base64, plain text, URL) and solve a compound conditional query across them with entity resolution, contradiction detection, and dependency-backed ranking.',
+  inputSchema:investigateSchema.shape
+ },async input=>{
+  const out=await investigateDocuments(input)
+  return {content:[{type:'text',text:JSON.stringify(out)}]}
+ })
+ server.registerTool('compare_candidates',{
+  description:'Compare extracted provider/plan candidates across documents on monthly/annual rates, SSO, MFA, refunds, lock-in, and violations.',
+  inputSchema:investigateSchema.shape
+ },async input=>{
+  const out=await investigateDocuments(input)
+  return {content:[{type:'text',text:JSON.stringify({query:out.query,status:out.status,matrix:out.matrix,entityResolution:out.entityResolution})}]}
+ })
+ server.registerTool('explain_decision',{
+  description:'Explain why a candidate was selected or rejected, which constraint was violated, and what change would make rejected alternatives eligible.',
+  inputSchema:investigateSchema.shape
+ },async input=>{
+  const out=await investigateDocuments(input)
+  return {content:[{type:'text',text:JSON.stringify({query:out.query,status:out.status,explanations:out.explanations,trustIndicators:out.trustIndicators})}]}
+ })
+ server.registerTool('verify_evidence',{
+  description:'Verify whether an earlier workspace fingerprint and evidence span IDs are still present and unchanged.',
+  inputSchema:{fingerprint:z.string().optional(),spanIds:z.array(z.string()).default([]),sessionId:z.string().default('default')}
+ },async input=>({content:[{type:'text',text:JSON.stringify(verifyWorkspaceEvidence(input))}]}))
  const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
  res.on('close',()=>{transport.close();server.close()})
  await server.connect(transport)

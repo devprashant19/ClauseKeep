@@ -2,6 +2,7 @@ import {evaluate} from './engine.js'
 import {lookup} from 'node:dns/promises'
 import {isIP} from 'node:net'
 import {inflateSync} from 'node:zlib'
+import {extractText as extractPdfViaPdfjs} from 'unpdf'
 
 export const sites={
  GitHub:'https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api',
@@ -229,14 +230,54 @@ function selectLiveEntries(input){
  return Object.entries(sites)
 }
 
+export async function extractPdfPagesAsync(bufOrBase64){
+ const buf=Buffer.isBuffer(bufOrBase64)?bufOrBase64:Buffer.from(String(bufOrBase64||'').replace(/^data:application\/pdf;base64,/i,''),'base64')
+ if(!buf.length||buf.length>2000000)throw Error('PDF payload must be between 1 byte and 2 MB.')
+ if(!buf.subarray(0,5).toString('latin1').startsWith('%PDF-'))throw Error('Invalid PDF header.')
+ const warnings=[]
+ try{
+  const parsed=await Promise.race([
+   extractPdfViaPdfjs(new Uint8Array(buf),{mergePages:false}),
+   new Promise((_,rej)=>setTimeout(()=>rej(Error('PDF extraction timeout')),7500))
+  ])
+  const pages=(parsed?.text||[]).slice(0,60).map((t,i)=>({pageNumber:i+1,text:String(t||'').replace(/\r/g,'').trim()}))
+  if(parsed?.totalPages>60)warnings.push(`PDF truncated at 60 of ${parsed.totalPages} pages for safety.`)
+  const nonEmptyChars=pages.reduce((s,p)=>s+p.text.length,0)
+  if(nonEmptyChars>=12){
+   return {totalPages:parsed.totalPages||pages.length,pages,warnings}
+  }
+ }catch{}
+ // Fallback for minimal headerless synthetic PDFs without xref tables
+ try{
+  const fallback=extractPdfText(buf)
+  return {totalPages:1,pages:[{pageNumber:1,text:fallback}],warnings:['Parsed via fallback stream extractor.']}
+ }catch{
+  throw Error('PDF has no embedded text layer (scanned or image-only PDF requires OCR).')
+ }
+}
+
+export async function pdfToHtmlAsync(bufOrBase64){
+ const res=await extractPdfPagesAsync(bufOrBase64)
+ const sections=res.pages.filter(p=>p.text).map(p=>{
+  const pageHtml=markdownOrCsvToHtml(p.text,'markdown').replace(/^<main>|<\/main>$/g,'')
+  return `<section data-page="${p.pageNumber}"><h2>Page ${p.pageNumber}</h2>${pageHtml}</section>`
+ }).join('')
+ return {html:`<main>${sections}</main>`,totalPages:res.totalPages,warnings:res.warnings}
+}
+
 export async function resolveByoeDoc(byoe){
  if(!byoe)return undefined
  if(byoe.url){
   const safeUrl=await assertSafePublicUrl(byoe.url)
   return await read(safeUrl)
  }
- if(byoe.format==='markdown'||byoe.format==='csv'||byoe.format==='pdf'){
-  return {html:markdownOrCsvToHtml(byoe.content,byoe.format),url:'byoe:'+byoe.format,fetched:new Date().toISOString()}
+ if(byoe.format==='pdf'){
+  const pdf=await pdfToHtmlAsync(byoe.content)
+  return {html:pdf.html,url:'byoe:pdf',fetched:new Date().toISOString(),totalPages:pdf.totalPages,warnings:pdf.warnings}
+ }
+ if(byoe.format==='markdown'||byoe.format==='csv'||byoe.format==='text'){
+  const kind=byoe.format==='text'?'markdown':byoe.format
+  return {html:markdownOrCsvToHtml(byoe.content,kind),url:'byoe:'+byoe.format,fetched:new Date().toISOString()}
  }
  return {html:String(byoe.content||''),url:'byoe:html',fetched:new Date().toISOString()}
 }

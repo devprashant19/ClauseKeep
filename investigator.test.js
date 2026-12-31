@@ -1,0 +1,96 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {indexDocuments,investigateDocuments,clearWorkspace} from './investigator.js'
+import {Client} from '@modelcontextprotocol/sdk/client/index.js'
+import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+process.env.NODE_ENV='test'
+const {app}=await import('./server.js')
+
+const DOC_PRICING=`<main>
+ <section><h2>CloudBox Pro</h2><p>Costs $19/month with monthly billing, SSO, and 99.95% uptime.</p></section>
+ <section><h2>BetaHost</h2><p>Starts at $12/month (<a href="#b1">*</a>) with SSO.</p><aside id="b1">* Requires 12-month annual commitment only.</aside></section>
+ <section><h2>NovaStack</h2><p>Costs $24/month with monthly billing and 30-day refund.</p></section>
+ <section><h2>OrbitCloud</h2><p>Costs $35/month with monthly billing, SSO, and 60-day refund.</p></section>
+</main>`
+const DOC_REFUNDS=`# Refund & Terms Addendum
+
+## CloudBox Professional
+CloudBox Professional offers a 30-day money-back guarantee without annual commitment.
+
+## BetaHost
+BetaHost refunds: No refunds on annual promo.
+`
+const PDF_MINI='%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /MediaBox [0 0 612 792] /Contents 5 0 R >> endobj\n4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n5 0 obj << /Length 96 >> stream\nBT /F1 12 Tf 72 720 Td (CloudBox Pro supports custom domain and MFA.) Tj ET\nendstream endobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000229 00000 n \n0000000297 00000 n \ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n443\n%%EOF'
+
+test('Phase 3-5: multi-doc indexing, PDF unpdf extraction, entity resolution, explain-why, and dependency ablation',async()=>{
+ clearWorkspace('t1')
+ clearWorkspace('t2')
+ const indexed=await indexDocuments([
+  {name:'pricing.html',format:'html',content:DOC_PRICING},
+  {name:'refunds.md',format:'markdown',content:DOC_REFUNDS},
+  {name:'terms.pdf',format:'pdf',content:Buffer.from(PDF_MINI,'latin1').toString('base64')}
+ ],{sessionId:'t1'})
+ assert.equal(indexed.length,3)
+ assert.equal(indexed[2].totalPages,1)
+
+ // Workspace session t2 cannot see t1's documents
+ await assert.rejects(()=>investigateDocuments({query:'Find hosting under $30',sessionId:'t2'}),/No indexed documents/)
+
+ const res=await investigateDocuments({
+  query:'Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment',
+  sessionId:'t1',
+  sortBy:'cheapest_eligible',
+  budget:2048
+ })
+ assert.equal(res.status,'MATCH')
+ const cb=res.matrix.find(m=>m.provider==='CloudBox Pro')
+ assert.equal(cb.decision,'ELIGIBLE')
+ assert.ok(cb.sources.includes('pricing.html')&&cb.sources.includes('refunds.md')&&cb.sources.includes('terms.pdf'))
+ assert.equal(res.explanations.selectedCandidate,'CloudBox Pro')
+ assert.ok(res.explanations.alternatives.some(a=>a.candidate==='BetaHost'&&a.remediation.includes('cheaper')))
+ assert.ok(res.lineage.spans.some(s=>s.pageNumber===1))
+ assert.ok(res.dependencyGraph.nodes.some(n=>n.id==='root'))
+
+ // Remove governing MFA evidence from terms.pdf and verify recalculation
+ const pdfNote=res.lineage.spans.find(s=>s.docName==='terms.pdf')
+ assert.ok(pdfNote)
+ const ablated=await investigateDocuments({
+  query:'Find hosting under $30 monthly with SSO, MFA, 30-day refund, and without annual commitment',
+  sessionId:'t1',
+  excludedNodeIds:[pdfNote.id]
+ })
+ assert.notEqual(ablated.matrix.find(m=>m.provider==='CloudBox Pro').decision,'ELIGIBLE')
+})
+
+test('Phase 3-5 REST endpoints and extended MCP tools',async t=>{
+ const s=app.listen(0,'127.0.0.1')
+ await new Promise(resolve=>s.once('listening',resolve))
+ t.after(()=>s.close())
+ const base='http://127.0.0.1:'+s.address().port
+
+ const idx=await (await fetch(base+'/api/v1/documents/index',{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({sessionId:'rest-test',documents:[{name:'p.html',format:'html',content:DOC_PRICING},{name:'r.md',format:'markdown',content:DOC_REFUNDS}]})
+ })).json()
+ assert.equal(idx.documents.length,2)
+
+ const inv=await (await fetch(base+'/api/v1/investigate',{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:'rest-test'})
+ })).json()
+ assert.equal(inv.status,'MATCH')
+
+ const exp=await (await fetch(base+'/api/v1/explain',{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:'rest-test'})
+ })).json()
+ assert.equal(exp.explanations.selectedCandidate,'CloudBox Pro')
+
+ const client=new Client({name:'inv-mcp-test',version:'1.0'})
+ await client.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp')))
+ const mcpInv=JSON.parse((await client.callTool({name:'investigate_documents',arguments:{query:'Find hosting under $30 monthly with SSO and 30-day refund without annual commitment',sessionId:'rest-test'}})).content[0].text)
+ assert.equal(mcpInv.status,'MATCH')
+ const mcpVerify=JSON.parse((await client.callTool({name:'verify_evidence',arguments:{sessionId:'rest-test',fingerprint:idx.documents[0].fingerprint,spanIds:[inv.evidence[0].id]}})).content[0].text)
+ assert.equal(mcpVerify.verified,true)
+ await client.close()
+})

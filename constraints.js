@@ -423,6 +423,11 @@ export function matchTermInText(term,text){
  const re=pat||new RegExp(`\\b${escaped}\\b`,'i')
  const negRe=new RegExp(`(?:no|without|excludes?|not\\s+include|not\\s+included|does\\s+not\\s+(?:include|support)|requires\\s+upgrad(?:e|ing)\\s+(?:for|to))\\s+(?:${re.source})`,'i')
  if(negRe.test(text))return false
+ // Table cell icon semantics: e.g. "SSO: ❌" / "SSO: ✕" / "SSO: Not included" vs "SSO: ✅" / "SSO: ✓"
+ const cellNeg=new RegExp(`(?:${re.source})\\s*[:·\\-]?\\s*(?:❌|✕|✖|✗|\\bno\\b|none|not\\s+included|unavailable)`,'i')
+ const cellPos=new RegExp(`(?:${re.source})\\s*[:·\\-]?\\s*(?:✅|✓|✔|\\byes\\b|included|supported)`,'i')
+ if(cellNeg.test(text))return false
+ if(cellPos.test(text))return true
  if(/(?:^|[:·\s])not\s+included\b/i.test(text)&&re.test(text))return false
  if(/\b(?:hipaa|baa)\b/i.test(term)&&/\bnot\s+included\b|\brequires?\s+upgrad(?:e|ing)\b/i.test(text)&&/\b(?:hipaa|baa)\b/i.test(text))return false
  if(term==='free changes'&&/\$?\d+\s*change\s+fee|non-refundable/i.test(text))return false
@@ -431,7 +436,7 @@ export function matchTermInText(term,text){
  return null
 }
 
-function parseOfferText(name,text){
+export function parseOfferText(name,text){
  const curPat='(?:ca\\$|a\\$|\\$|€|£|₹|usd|eur|gbp|inr)'
  const monthlyExplicit=text.match(new RegExp(`(?:monthly\\s+billing\\s+costs|monthly(?:\\s+plan|\\s+price|\\s+rate)?\\s*(?:is|costs|:)?)\\s*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)\\s*(usd|eur|gbp|inr|cad|aud)?`,'i'))
   ||text.match(new RegExp(`(${curPat})\\s*(\\d+(?:\\.\\d+)?)\\s*(usd|eur|gbp|inr|cad|aud)?\\s*(?:\\/mo|per\\s+month)?\\s*(?:\\(monthly|with\\s+monthly|billed\\s+monthly|no\\s+annual)`,'i'))

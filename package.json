@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node -e \"import('node:child_process').then(({execFileSync})=>{for(const f of ['server.js','engine.js','indexer.js','constraints.js','contradictions.js','live.js','bench.js','produck.js','public/app.js'])execFileSync(process.execPath,['--check',f],{stdio:'inherit'})})\"",
+    "check": "node -e \"import('node:child_process').then(({execFileSync})=>{for(const f of ['server.js','engine.js','indexer.js','constraints.js','contradictions.js','investigator.js','live.js','bench.js','produck.js','public/app.js'])execFileSync(process.execPath,['--check',f],{stdio:'inherit'})})\"",
     "test": "node --test"
   },
   "dependencies": {
@@ -15,6 +15,7 @@
     "express": "^5.1.0",
     "js-tiktoken": "^1.0.21",
     "parse5": "^8.1.1",
+    "unpdf": "^3.1.1",
     "zod": "^4.6.7"
   }
 }

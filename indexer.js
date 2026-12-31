@@ -14,6 +14,16 @@ const PROFILE_TERMS={
 
 const QUALIFYING_LINK_RE=/^(see\s+(?:full\s+)?(?:terms|details|notes?|conditions?|restrictions?|limits?|more|pricing|footnote)|learn\s+more|view\s+terms|terms(?:\s+apply)?|details|footnote|note|conditions?|exceptions?|restrictions?)$/i
 
+const nodeCharOffsets=new WeakMap()
+export function cloneNodeWithMeta(node,patch={}){
+ const next={...node,...patch}
+ const meta=nodeCharOffsets.get(node)
+ if(meta)nodeCharOffsets.set(next,{...meta,...(patch._meta||{})})
+ else if(patch._meta)nodeCharOffsets.set(next,patch._meta)
+ delete next._meta
+ return next
+}
+
 export function parse(html){
  const root=read(html),head=[],nodes=[],ids=new Map()
  const skip=new Set('script style nav footer form svg template noscript'.split(' '))
@@ -145,11 +155,33 @@ export function parse(html){
    }
   }
   const kind=heading?'heading':tag==='th'?'header':tag==='td'?'cell':noteCtx?'note':'passage'
-  nodes.push({id,kind,text,anchor:anchors[0],refs:[...new Set([...head,...links].filter(Boolean))]})
+  const pageAttr=attr(e,'data-page')
+  const pageNum=pageAttr?Number(pageAttr):null
+  const obj={id,kind,text,anchor:anchors[0],refs:[...new Set([...head,...links].filter(Boolean))]}
+  if(pageNum!==null)obj._pageNumber=pageNum
+  nodes.push(obj)
   if(heading)head.push(id)
  }
 
- walk(find(root,'main')||root,0,null,null)
+ // Track page numbers cleanly on parent sections
+ function walkWithPage(e,depth,table,dl,inheritedAnchors=[],inNote=false,page=null){
+  const pAttr=attr(e,'data-page')
+  const curPage=pAttr?Number(pAttr):page
+  const beforeLen=nodes.length
+  if(!['main','section','div','article'].includes(e.tagName||'')){
+   walk(e,depth,table,dl,inheritedAnchors,inNote)
+   for(let k=beforeLen;k<nodes.length;k++)if(curPage!==null&&nodes[k]._pageNumber===undefined)nodes[k]._pageNumber=curPage
+   return
+  }
+  const kids=children(e)
+  for(const child of kids)walkWithPage(child,depth+1,table,dl,inheritedAnchors,inNote,curPage)
+ }
+
+ const mainRoot=find(root,'main')||root
+ const hasPages=(children(mainRoot)||[]).some(c=>attr(c,'data-page'))
+ if(hasPages)walkWithPage(mainRoot,0,null,null)
+ else walk(mainRoot,0,null,null)
+ let charCursor=0
  for(const node of nodes){
   const resolved=[]
   for(const r of node.refs){
@@ -162,6 +194,10 @@ export function parse(html){
    }
   }
   node.refs=[...new Set(resolved)]
+  const start=charCursor
+  charCursor+=node.text.length+1
+  nodeCharOffsets.set(node,{start,end:charCursor-1,pageNumber:node._pageNumber??null})
+  delete node._pageNumber
  }
  return nodes
 }
@@ -186,7 +222,7 @@ export function expand(nodes,start,excludedIds=[]){
  return {bundle,missing}
 }
 
-export function buildLineage(evidence){
+export function buildLineage(evidence,docMeta={}){
  const byId=new Map(evidence.map(n=>[n.id,n]))
  const edges=[]
  for(const n of evidence){
@@ -198,7 +234,30 @@ export function buildLineage(evidence){
    }
   }
  }
- return {edges,spans:evidence.map(n=>({id:n.id,kind:n.kind,anchor:n.anchor||null,text:n.text,refs:n.refs||[]}))}
+ const spans=evidence.map(n=>{
+  const refNodes=(n.refs||[]).map(id=>byId.get(id)).filter(Boolean)
+  const sections=refNodes.filter(r=>r.kind==='heading').map(r=>r.text)
+  const hdr=refNodes.find(r=>r.kind==='header')?.text
+  const row=refNodes.find(r=>r.kind==='cell')?.text
+  const meta=nodeCharOffsets.get(n)||n._meta||{}
+  return {
+   id:n.id,
+   docId:n.docId||meta.docId||docMeta.docId||'doc-1',
+   docName:n.docName||meta.docName||docMeta.docName||'primary',
+   pageNumber:n.pageNumber??meta.pageNumber??null,
+   section:sections.join(' > ')||null,
+   tableRowCol:n.kind==='cell'&&hdr?(row?`${row} × ${hdr}`:hdr):null,
+   passage:n.text,
+   charOffsets:meta.start!==undefined?{start:meta.start,end:meta.end}:null,
+   kind:n.kind,
+   anchor:n.anchor||null,
+   text:n.text,
+   refs:n.refs||[],
+   extractionMethod:n.extractionMethod||meta.extractionMethod||docMeta.extractionMethod||'parse5-dom',
+   fingerprint:n.docFingerprint||meta.docFingerprint||docMeta.fingerprint||null
+  }
+ })
+ return {edges,spans}
 }
 
 export function rank(nodes,query,{profile='general'}={}){

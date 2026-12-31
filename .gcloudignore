@@ -7,6 +7,7 @@
 !indexer.js
 !constraints.js
 !contradictions.js
+!investigator.js
 !live.js
 !bench.js
 !produck.js
