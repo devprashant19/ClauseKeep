@@ -119,3 +119,18 @@ test('health, schema, benchmark, security headers, and error codes',async t=>{
  assert.equal(tmDiff.versionDiff.priceDelta,4)
  assert.equal(tmDiff.versionDiff.decisionFlipped,true)
 })
+
+test('dashboard read throttle leaves interactive API capacity available',async t=>{
+ const s=app.listen(0,'127.0.0.1')
+ await new Promise(resolve=>s.once('listening',resolve))
+ t.after(()=>s.close())
+ const url='http://127.0.0.1:'+s.address().port+'/api/v1/'
+ const headers={'X-Forwarded-For':'192.0.2.15','Content-Type':'application/json'}
+ let res
+ for(let i=0;i<=60;i++){res=await fetch(url+'produck/status',{headers});await res.text()}
+ assert.equal(res.status,429)
+ assert.ok(+res.headers.get('retry-after')<=60)
+ const action=await fetch(url+'search',{method:'POST',headers,body:JSON.stringify({query:'Starter monthly price'})})
+ assert.equal(action.status,200)
+ await action.text()
+})

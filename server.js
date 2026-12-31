@@ -103,12 +103,14 @@ app.use((req,res,next)=>{
   globalCount=0
   ipCounts.clear()
  }
- const ip=req.ip||'global'
+ // Reading cached dashboards should not consume the interactive search allowance.
+ const ip=(req.method==='GET'?'read:':'action:')+(req.ip||'global')
  const ipHit=(ipCounts.get(ip)||0)+1
- if(ipCounts.size<5000)ipCounts.set(ip,ipHit)
+ if(ipCounts.has(ip)||ipCounts.size<5000)ipCounts.set(ip,ipHit)
  if(++globalCount>200||ipHit>60){
   log('WARNING','rate_limited',{path:req.path})
-  return res.set('Retry-After','60').status(429).json({error:'Instance request limit. Retry in a minute.',code:'RATE_LIMITED'})
+  const delay=Math.max(1,Math.ceil((windowStart+60000-now)/1000))
+  return res.set('Retry-After',String(delay)).status(429).json({error:'Request limit reached. Retry in '+delay+' seconds.',code:'RATE_LIMITED'})
  }
  next()
 },(req,res,next)=>{
