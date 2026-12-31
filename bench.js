@@ -303,6 +303,14 @@ function runBaselineComparison(budget){
  }
 }
 
+// Select reference spans from the intact source before inspecting either result.
+function referenceCoverage(nodes,query,custom){
+ const names=plans.filter(([name])=>query.toLowerCase().split(/\W+/).includes(name.toLowerCase()))
+ const known=!custom&&names.length===1&&/price|cost|month|billing/i.test(query)&&!/include|support|feature|with\b/i.test(query)
+ const roots=known?nodes.filter(n=>n.text.startsWith(names[0][0]+' costs $')):rank(nodes,query).slice(0,3)
+ const ids=new Set(roots.flatMap(n=>expand(nodes,n.id).bundle.map(x=>x.id)))
+ return {ids,method:known?'Fixture price and linked terms':'Estimated coverage of top 3 source passages and dependencies'}
+}
 export function runBattleArena({query='Starter monthly price',budget=256,limit=10,billing='monthly',doc}={}){
  const rawHtml=doc?.html||(
   '<main><h1>Northstar · Subscription pricing</h1>'+plans.map(([name,a,m],i)=>
@@ -342,25 +350,22 @@ export function runBattleArena({query='Starter monthly price',budget=256,limit=1
  const ck=evaluate({query,budget,limit,billing},evalDoc)
  const ckMs=+(performance.now()-tCk).toFixed(2)
 
- const requiredIds=new Set(ck.trace.evidence.filter(n=>n.kind==='note'||n.kind==='header'||n.id===ck.trace.evidence[0]?.id).map(n=>n.id))
+ const {ids:requiredIds,method:coverageMethod}=referenceCoverage(fullNodes,query,!!doc?.html)
  const requiredCount=Math.max(1,requiredIds.size)
  const countRecovered=list=>list.filter(n=>requiredIds.has(n.id)).length
- const hasQual=list=>{
-  const reqNotes=ck.trace.evidence.filter(n=>n.kind==='note')
-  return reqNotes.length?reqNotes.every(rn=>list.some(n=>n.id===rn.id||n.text===rn.text)):countRecovered(list)>=requiredCount
- }
+ const hasQual=list=>countRecovered(list)===requiredCount&&tokens({source,evidence:list})<=budget
 
  const ckEvidence=ck.packet?.evidence||ck.trace.evidence
  const ckTokens=tokens({source,evidence:ckEvidence})
 
  return {
-  query,budget,source,
+  query,budget,source,coverageMethod,
   uniformTokenMethod:'cl100k_base({ source, evidence }) across all 4 strategies',
   strategies:[
    {name:'Standard BM25 (Top-1)',tokens:bmDecision.tokens,spansRecovered:countRecovered(bmNodes),requiredSpans:requiredCount,qualificationPreserved:hasQual(bmNodes),status:bmDecision.status,decision:bmDecision.decision,reason:bmDecision.reason,ms:bmMs,estCostPer1kUsd:+(bmDecision.tokens*0.0000025*1000).toFixed(4)},
    {name:'Fixed-Window Chunk',tokens:fwDecision.tokens,spansRecovered:countRecovered(fwNodes),requiredSpans:requiredCount,qualificationPreserved:hasQual(fwNodes),status:fwDecision.status,decision:fwDecision.decision,reason:fwDecision.reason,ms:fwMs,estCostPer1kUsd:+(fwDecision.tokens*0.0000025*1000).toFixed(4)},
    {name:'Full-Page Context',tokens:fullPacketTokens,spansRecovered:countRecovered(fullNodes),requiredSpans:requiredCount,qualificationPreserved:hasQual(fullNodes),status:fullPacketTokens<=budget?fullDecision.status:'EXCEEDS_BUDGET',decision:fullPacketTokens<=budget?fullDecision.decision:`Exceeds budget (${fullPacketTokens} > ${budget})`,reason:fullDecision.reason,ms:fullMs,estCostPer1kUsd:+(fullPacketTokens*0.0000025*1000).toFixed(4)},
-   {name:'ClauseKeep Dependency Bundle',tokens:ckTokens,spansRecovered:countRecovered(ckEvidence),requiredSpans:requiredCount,qualificationPreserved:!ck.trace.missing.length&&ckTokens<=budget,status:ck.status,decision:ck.status,reason:ck.reason,ms:ckMs,estCostPer1kUsd:+(ckTokens*0.0000025*1000).toFixed(4)}
+   {name:'ClauseKeep Dependency Bundle',tokens:ckTokens,spansRecovered:countRecovered(ckEvidence),requiredSpans:requiredCount,qualificationPreserved:!!ck.packet&&hasQual(ckEvidence),status:ck.status,decision:ck.status,reason:ck.reason,ms:ckMs,estCostPer1kUsd:+(ckTokens*0.0000025*1000).toFixed(4)}
   ]
  }
 }
@@ -380,6 +385,7 @@ export function runAgentChallenge({query='Starter monthly price',budget=256,limi
  )
  const source=doc?.url||'fixture:Northstar/normal'
  const convParsed=parse(rawHtml)
+ const {ids:requiredIds,method:coverageMethod}=referenceCoverage(convParsed,query,!!evalDoc)
  const convTop=rank(convParsed,query,{profile})[0]
  const convNodes=convTop?fixedWindow(convParsed,convTop.id,budget,source):[]
  const convDecision=evaluateWindowAgent({nodes:convNodes,query,limit,billing,budget,source})
@@ -387,17 +393,17 @@ export function runAgentChallenge({query='Starter monthly price',budget=256,limi
 
  // Step 3: ClauseKeep Dependency-Complete Evaluation
  const tCk0=performance.now()
- const ck=evaluate(ckInput,evalDoc)
+ const ck=evaluate(ckInput,evalDoc||{html:rawHtml,url:source,usePlanRules:true})
  const ckMs=+(performance.now()-tCk0).toFixed(2)
 
- const requiredIds=new Set(ck.trace.evidence.map(n=>n.id))
- const totalRequired=Math.max(1,requiredIds.size+ck.trace.missing.length)
+ const totalRequired=Math.max(1,requiredIds.size)
+ const ckRecovered=ck.status==='BUDGET_TOO_SMALL'?0:ck.trace.evidence.filter(n=>requiredIds.has(n.id)).length
  const convRecovered=convNodes.filter(n=>requiredIds.has(n.id)).length
  const convCompletenessPct=Math.round((convRecovered/totalRequired)*100)
- const ckCompletenessPct=Math.round((ck.trace.evidence.length/totalRequired)*100)
+ const ckCompletenessPct=Math.round((ckRecovered/totalRequired)*100)
 
  const convIds=new Set(convNodes.map(n=>n.id))
- const missedClauses=ck.trace.evidence.filter(e=>!convIds.has(e.id)&&(e.kind==='note'||e.kind==='header'||e.kind==='cell'))
+ const missedClauses=convParsed.filter(e=>requiredIds.has(e.id)).filter(e=>!convIds.has(e.id)&&(e.kind==='note'||e.kind==='header'||e.kind==='cell'))
  const discoveredExceptions=[]
  if(ck.trace.matrix){
   for(const m of ck.trace.matrix){
@@ -416,14 +422,14 @@ export function runAgentChallenge({query='Starter monthly price',budget=256,limi
   {step:2,title:'Conventional agent decides independently',detail:`${convDecision.decision} (${convMs} ms)`},
   {step:3,title:'ClauseKeep extracts conditions & exceptions',detail:discoveredExceptions.length?`${discoveredExceptions.length} governing clause(s)/exception(s) linked`:`Status: ${ck.status} (${ckMs} ms)`},
   {step:4,title:'Side-by-side verdict & lineage ready',detail:convDecision.status!==ck.status?`Decisions diverged: ${convDecision.status} vs ${ck.status}`:`Both agents returned ${ck.status}`},
-  {step:5,title:'Interactive ablation & completeness telemetry',detail:`Completeness: Conventional ${convCompletenessPct}% vs ClauseKeep ${ckCompletenessPct}%`}
+  {step:5,title:'Interactive ablation & completeness telemetry',detail:`${coverageMethod}: Conventional ${convCompletenessPct}% vs ClauseKeep ${ckCompletenessPct}%`}
  ]
 
  return {
   query,source:ck.source,budget,limit,billing,
   excludedNodeIds,
   fingerprint:ck.fingerprint,
-  steps,
+  coverageMethod,steps,
   conventional:{
    label:'Conventional Retrieval Agent',
    status:convDecision.status,
@@ -447,7 +453,7 @@ export function runAgentChallenge({query='Starter monthly price',budget=256,limi
    tokens:ckTokens,
    packetFits:Boolean(ck.packet),
    latencyMs:ckMs,
-   spansRecovered:ck.trace.evidence.length,
+   spansRecovered:ckRecovered,
    totalRequired,
    completenessPct:ckCompletenessPct,
    missing:ck.trace.missing,
@@ -481,7 +487,7 @@ export function buildAuditMarkdown(payload){
   `- **Token Budget:** ${ch.budget??'N/A'}`,
   `- **Evidence Fingerprint (SHA-256 prefix):** \`${ch.fingerprint||'N/A'}\``,
   `- **ClauseKeep Decision:** **${ck.status}** — ${ck.reason}`,
-  `- **Packet Tokens / Completeness:** ${ck.tokens??ck.minimum??0} tokens · ${ck.completenessPct??100}% complete`,
+  `- **Packet Tokens / Completeness:** ${ck.tokens??ck.minimum??0} tokens · ${conv?ck.completenessPct+"% coverage":"not independently measured"}`,
   ``
  ]
  if(conv){

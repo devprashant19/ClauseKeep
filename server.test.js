@@ -91,6 +91,9 @@ test('health, schema, benchmark, security headers, and error codes',async t=>{
  const chAbl=await (await fetch(base+'/api/v1/challenge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'Starter monthly price',budget:256,limit:10,billing:'monthly',excludedNodeIds:[ch.clausekeep.evidence.find(n=>n.kind==='note').id]})})).json()
  assert.equal(chAbl.clausekeep.status,'INSUFFICIENT_EVIDENCE')
  assert.ok(chAbl.clausekeep.completenessPct<ch.clausekeep.completenessPct)
+ assert.equal(ch.clausekeep.totalRequired,chAbl.clausekeep.totalRequired)
+ assert.equal(ch.clausekeep.completenessPct,100)
+ assert.match(ch.coverageMethod,/Fixture/)
 
  const repMd=await (await fetch(base+'/api/v1/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:ch,format:'markdown'})})).text()
  assert.match(repMd,/# ClauseKeep Evidence Audit Report/)
