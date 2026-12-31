@@ -93,11 +93,21 @@ export async function withRetry(fn,{retries=2,baseDelayMs=250}={}){
  throw lastErr
 }
 
-function parseToolPayload(res){
+export function executionFailure(value){
+ const detail=typeof value==='string'?value:JSON.stringify(value)||''
+ if(/out_of_credits|\b402\b|payment required/i.test(detail))
+  return new ProduckError('Produck reported a credit restriction during execution. Check routing and account entitlements with Produck support.','PRODUCK_CREDIT_RESTRICTION',402)
+ if(/\b401\b|unauthorized/i.test(detail))
+  return new ProduckError('Execution returned 401 after connection. Verify service access with Produck support.','PRODUCK_EXECUTION_AUTH',401)
+ return new ProduckError('Produck execute() failed.','PRODUCK_EXECUTE_FAILED',502)
+}
+
+function parseToolPayload(res,execution=false){
  const raw=(res?.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n')
  try{
   const parsed=JSON.parse(raw)
   if(parsed&&typeof parsed==='object'&&'result' in parsed){
+   if(parsed.error&&execution)throw executionFailure(parsed.error)
    if(parsed.error)throw new ProduckError('Produck returned an upstream error.','PRODUCK_TOOL_ERROR',502)
    return parsed.result
   }
@@ -265,12 +275,18 @@ export async function runProduckWorkflow({query,token,budget=512,ownership='unkn
   // Never replay a potentially billable execution after an ambiguous failure.
   const tExec=performance.now()
   const execRes=await client.callTool({name:executeTool,arguments:{code:buildExecuteCode(query)}})
+   .catch(err=>{throw executionFailure([err?.status,err?.code,err?.message])})
   const executeMs=Math.round(performance.now()-tExec)
   if(execRes?.isError){
-   throw new ProduckError('Produck execute() failed.','PRODUCK_EXECUTE_FAILED',502)
+   throw executionFailure(execRes.content)
   }
-  const executed=parseToolPayload(execRes)
+  const executed=parseToolPayload(execRes,true)
   if(!executed||typeof executed!=='object')throw new ProduckError('Invalid provider response.','PRODUCK_SCHEMA_ERROR',502)
+  if(executed.error)throw executionFailure(executed.error)
+  const providers=[executed.tavily,executed.exa,executed.scraped,...(executed.extra||[])].filter(Boolean)
+  const denied=providers.filter(p=>[401,402].includes(Number(p.status)))
+  if(denied.length&&!providers.some(p=>p.status===200))throw executionFailure(denied.map(p=>p.status))
+  if(denied.length)step('Partial provider access','Some services returned authorization or credit restrictions.')
   const usedApis=[
    executed?.tavily?.status===200?'Tavily':null,
    executed?.exa?.status===200?'Exa':null,

@@ -147,3 +147,12 @@ test('shared demos require exact presets and enforce both rolling limits',async(
  now+=3600000
  assert.doesNotThrow(()=>reserve(q,'b'))
 })
+
+import {executionFailure} from './produck.js'
+test('execution diagnostics distinguish authorization from credits and redact payloads',()=>{
+ for(const [detail,status] of [['401 Unauthorized',401],['out_of_credits',402],['HTTP 402',402],['unexpected',502]]){
+  const err=executionFailure({detail,private:'never-echo'})
+  assert.equal(err.status,status)
+  assert.doesNotMatch(err.message,/never-echo/)
+ }
+})
