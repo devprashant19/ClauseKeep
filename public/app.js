@@ -622,15 +622,17 @@ async function loadProduckIntel(){
  <article class="scroll"><h2>Recent Produck Runtime Executions</h2><table><thead><tr><th>Time</th><th>OK</th><th>Status</th><th>APIs</th><th>Tokens</th><th>Latency</th></tr></thead><tbody>${rt.recentExecutions.map(e=>`<tr><td>${esc(e.ts)}</td><td>${e.ok?'✓':'×'}</td><td>${esc(e.status||e.code||'—')}</td><td>${esc((e.usedApis||[]).join(', '))}</td><td>${e.tokens??'—'}</td><td>${e.ms} ms</td></tr>`).join('')||'<tr><td colspan="6">Run a Produck MCP query or click Run Live Cold + Replay Check above.</td></tr>'}</tbody></table></article>
  <article><h2>Verified Test Suites &amp; Git History</h2><p>${d.verification.testSuites.map(s=>'<code>'+esc(s)+'</code>').join(' ')}</p><pre style="margin-top:10px">${esc(d.verification.gitHistory.join('\n')||'Unavailable inside container image')}</pre></article>`
  $('runLiveReplayBtn').onclick=async()=>{
-  const msg=$('liveReplayMsg')
+  const msg=$('liveReplayMsg'),button=$('runLiveReplayBtn')
+  button.disabled=true
   msg.textContent='Running cold discovery + warm replay against Produck MCP…'
   try{
    const q='GitHub GITHUB_TOKEN rate limit per repository'
-   await fetch('/api/v1/produck/workflow',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,ownership:'enterprise',budget:512})})
+   const cold=await fetch('/api/v1/produck/workflow',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,ownership:'enterprise',budget:512})})
+   if(!cold.ok)throw Error((await cold.json()).error||'Cold run failed. Replay skipped.')
    const rep=await fetch('/api/v1/produck/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,ownership:'enterprise',budget:512})})
    if(!rep.ok)throw Error((await rep.json()).error||'Replay unavailable')
    loadProduckIntel()
-  }catch(e){msg.textContent=e.message}
+  }catch(e){msg.textContent=e.message}finally{button.disabled=false}
  }
 }
 
