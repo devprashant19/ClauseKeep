@@ -218,3 +218,13 @@ test('warranty requests require sufficient documented years',()=>{
  const rows=['1-year limited warranty','3-year coverage','warranty'].map(t=>({...parseOfferText('Plan','Costs $9/month. '+t),missing:[],evidence:[]}))
  assert.deepEqual(evaluateConditionalOffers(rows,interpretQuery('Find warranty under $20 with 3-year coverage')).map(r=>r.decision),['REJECTED','ELIGIBLE','NEEDS_EVIDENCE'])
 })
+
+test('feature availability and required add-on totals',()=>{
+ const solve=tail=>evaluateConditionalOffers([{...parseOfferText('PineHost','Costs $12/month with monthly billing. '+tail),evidence:[],missing:[]}],interpretQuery('Find hosting under $20 monthly with SSO'))[0]
+ assert.equal(solve('SSO coming soon.').decision,'REJECTED')
+ assert.equal(solve('SSO only available on Enterprise.').decision,'NEEDS_EVIDENCE')
+ assert.equal(solve('SSO costs an additional $15 per month.').price,27)
+ assert.equal(solve('SSO costs an additional $15 per month.').decision,'OVER_BUDGET')
+ assert.equal(solve('SSO is a paid add-on.').decision,'NEEDS_EVIDENCE')
+ assert.equal(solve('Includes SSO.').decision,'ELIGIBLE')
+})

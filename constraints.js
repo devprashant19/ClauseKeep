@@ -439,6 +439,26 @@ export function matchTermInText(term,text){
  return null
 }
 
+// Read the qualification adjoining each requested feature, never another sentence.
+function featureTerms(term,text,currency){
+ const pat=FEATURE_PATTERNS.find(([k])=>k===term)?.[1]
+ const escaped=term.replace(/[.*+?^$()|[\]{}\\]/g,'\\$&')
+ const re=pat||new RegExp('\\b'+escaped+'\\b','i')
+ for(const clause of text.split(/[.;·\n](?!\d)/)){
+  const hit=re.exec(clause)
+  if(!hit)continue
+  const tail=clause.slice(hit.index+hit[0].length).trim()
+  if(/^(?:(?:is|will be|available|currently|:)\s*)*(?:coming soon|planned|on (?:the )?roadmap|not yet|launching|in development)/i.test(tail)||/\bcoming soon\s*[:–-]?\s*$/i.test(clause.slice(0,hit.index)))return {available:false}
+  if(/^(?:is\s+)?(?:(?:available|included|supported)\s+)?(?:only (?:available |included )?(?:on|for|in|with)|requires? (?:an? )?(?:upgrade|enterprise|premium)|enterprise[- ]only)/i.test(tail))return {available:null}
+  if(/^(?:(?:is|costs?|for|available for|requires?|as|:)\s*)*(?:(?:an? )?(?:additional|extra|paid|add[- ]on)|\+)/i.test(tail)||/^\s*(?:costs?|:)\s*[$€£₹]/i.test(tail)){
+   const fee=tail.match(/([$€£₹])\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(?:mo|month)|per month|monthly)\b/i)
+   if(!fee||normalizeCurrency(fee[1])!==currency||/per (?:seat|user)/i.test(tail))return {available:null}
+   return {available:true,fee:Number(fee[2])}
+  }
+ }
+ return {}
+}
+
 export function parseOfferText(name,text){
  const curPat='(?:ca\\$|a\\$|\\$|€|£|₹|usd|eur|gbp|inr)'
  const monthlyExplicit=text.match(new RegExp(`(?:monthly\\s+billing\\s+costs|monthly(?:\\s+plan|\\s+price|\\s+rate)?\\s*(?:is|costs|:)?)\\s*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)\\s*(usd|eur|gbp|inr|cad|aud)?`,'i'))
@@ -472,6 +492,8 @@ export function parseOfferText(name,text){
 
  const features={}
  for(const [feat] of FEATURE_PATTERNS){
+  const rule=featureTerms(feat,text,currency)
+  if('available' in rule){features[feat]=rule.available;continue}
   const m=matchTermInText(feat,text)
   if(m!==null)features[feat]=m
   else features[feat]=null
@@ -583,10 +605,19 @@ export function evaluateConditionalOffers(candidates,constraints){
    price=c.renewalPrice
   }
   const seatCount=constraints.seats||1
-  const effectivePrice=price!==null&&c.perSeat?+(price*Math.max(seatCount,c.minSeats||1)).toFixed(2):price
+  const terms=new Map((constraints.requiredFeatures||[]).map(f=>[f,featureTerms(f,c.rawText||'',c.currency)]))
+  const mandatory=constraints.requiredAll||constraints.requiredFeatures||[]
+  let fees=mandatory.reduce((sum,f)=>sum+(terms.get(f)?.fee||0),0)
+  for(const group of constraints.anyGroups||[]){
+   const options=group.anyOf.filter(f=>c.features[f]===true)
+   if(options.length)fees+=Math.min(...options.map(f=>terms.get(f)?.fee||0))
+  }
+  const base=price!==null&&c.perSeat?+(price*Math.max(seatCount,c.minSeats||1)).toFixed(2):price
+  const effectivePrice=base===null?null:+(base+fees).toFixed(2)
   const offerCur=c.currency||'USD'
   let decision='ELIGIBLE'
   const reasons=[],remediation=[]
+  if(fees)reasons.push('Required add-ons cost '+formatMoney(fees,offerCur)+'/mo extra')
 
   if(c.missing.length){
    decision='NEEDS_EVIDENCE'
@@ -659,6 +690,8 @@ export function evaluateConditionalOffers(candidates,constraints){
   const featureMap={...c.features}
   const lookupFeature=term=>{
    let has=Object.prototype.hasOwnProperty.call(featureMap,term)?featureMap[term]:matchTermInText(term,c.rawText||'')
+   const rule=terms.get(term)
+   if(rule&&'available' in rule)has=rule.available
    featureMap[term]=has
    return has
   }
@@ -695,7 +728,7 @@ export function evaluateConditionalOffers(candidates,constraints){
    name:c.name,
    currency:offerCur,
    price:effectivePrice,
-   unitPrice:price,
+   unitPrice:price,addOnMonthly:fees,
    perSeat:c.perSeat,
    minSeats:c.minSeats,
    monthlyPrice:c.monthlyPrice,
