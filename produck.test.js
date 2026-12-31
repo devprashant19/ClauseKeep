@@ -169,6 +169,8 @@ test('installation checks and runtime telemetry never count as official developm
  assert.ok(dev.diagnostics.checksPassed>0)
  assert.equal(dev.diagnostics.checksPassed+dev.diagnostics.warnings+dev.diagnostics.failures,dev.diagnostics.checksTotal)
  assert.equal(dev.status,'NO_SAVED_VARIANT')
+ assert.match(dev.diagnostics.releaseQA.commit,/^[a-f0-9]{40}$/)
+ assert.equal(dev.diagnostics.releaseQA.testsPassed,dev.diagnostics.releaseQA.testsTotal)
  assert.equal(dev.officialCheck,null)
  assert.equal(dev.reuseLift,null)
  assert.equal(t.verifiedReplayProof.developmentHarness,undefined)

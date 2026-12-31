@@ -83,7 +83,17 @@
     }
   ],
   "developmentDiagnostics": {
-    "observedAt": "2026-12-31T11:16:10Z",
+    "observedAt": "2026-12-31T18:10:36Z",
+    "version": "0.2.0-911.1",
+    "releaseQA": {
+      "observedAt": "2026-12-31T18:10:41Z",
+      "commit": "ceea5f02f284c37f6b60cfd5fb01a9c0cdb30923",
+      "testsPassed": 58,
+      "testsTotal": 58,
+      "knownProductionVulnerabilities": 0,
+      "health": 200,
+      "ready": 200
+    },
     "warnings": 1,
     "failures": 1,
     "hooksTrusted": true,

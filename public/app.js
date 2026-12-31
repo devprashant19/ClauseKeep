@@ -619,10 +619,11 @@ async function loadProduckIntel(){
  }
  const rt=d.runtime,proof=d.verifiedReplayProof,dev=d.developmentVerification,dh=dev?.diagnostics
  const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No runtime Produck calls yet in this container instance — click Run Live Cold + Replay Check below.</span>'
+ const qa=dh?.releaseQA
  const devHtml=`<article id="developmentVerification">
   <div class="row"><h2>Development workflow replay</h2><span class="tag warn">${dh?'Awaiting saved workflow':'No harness report'}</span></div>
   <p>Official <code>produck check</code> has no recorded run for this release. Development pass rate, turns and time savings are unavailable.</p>
-  ${dh?`<h3>Local Produck diagnostics</h3>
+  ${dh?`<h3>Local Produck diagnostics · v${esc(dh.version)}</h3>
    <p class="sub">Snapshot from <code>produck doctor</code> and workflow discovery · ${esc(dh.observedAt)}. These checks measure the installation.</p>
    ${metrics([
     ['Diagnostics passed',dh.checksPassed+' / '+dh.checksTotal],
@@ -633,8 +634,12 @@ async function loadProduckIntel(){
     ['Saved workflows',dh.personalWorkflowsCount],
     ['Matching network services',dh.networkServicesMatched]
    ])}
-   <details><summary>Why replay is pending</summary><p>The last QA save attempt could not open Produck’s interactive approval. The local journey list was empty at release review. No variant was available for the before, phase and completion checks. The recorded API replay below measures a different workflow.</p></details>`:''}
+   <details><summary>Why replay is pending</summary><p>Discovery found no saved QA variant at the time of this snapshot. Produck needs a saved variant for its preflight, phase and completion checks. The installation reported one history error and a warning for earlier tasks.</p></details>`:''}
  </article>`
+ const qaHtml=qa?`<article id="releaseQa"><div class="row"><h2>Release QA</h2><span class="tag">Independent checks</span></div>
+  <p class="sub">Tested <a href="https://github.com/devprashant19/ClauseKeep/commit/${esc(qa.commit)}" target="_blank" rel="noopener">${esc(qa.commit.slice(0,7))}</a> · ${esc(qa.observedAt)} · Excluded from Produck replay metrics</p>
+  ${metrics([['Tests passed',qa.testsPassed+' / '+qa.testsTotal],['Known production vulnerabilities',qa.knownProductionVulnerabilities],['Live health','HTTP '+qa.health],['Live readiness','HTTP '+qa.ready]])}
+ </article>`:''
  const proofHtml=proof?`<article>
   <div class="row"><h2>Recorded API replay (n=${proof.replaySampleCount||1} · ${esc(proof.gitCommit)})</h2><span class="tag safe">${esc(proof.replayStatus)} · ${proof.rpcCold} → ${proof.rpcReplay} RPC</span></div>
   ${metrics([
@@ -650,6 +655,7 @@ async function loadProduckIntel(){
  const liveReplayHtml=rt.recentReplays?.length?`<article class="scroll"><h2>Live Container Replay Log</h2><table><thead><tr><th>Time</th><th>Recipe</th><th>Cold</th><th>Replay</th><th>Lift</th><th>RPCs</th></tr></thead><tbody>${rt.recentReplays.map(r=>`<tr><td>${esc(r.ts)}</td><td>${esc(r.recipeId)}</td><td>${r.coldMs} ms</td><td>${r.replayMs} ms</td><td>${r.latencyLiftPct}%</td><td>${r.rpcCold}→${r.rpcReplay}</td></tr>`).join('')}</tbody></table></article>`:''
  $('produckIntelOut').innerHTML=`<article class="hero"><small>RUNTIME PRODUCK MCP ROUTER · ${esc(d.endpoint)}</small><h2>${d.configured?'Secret Manager / Demo Key Configured':'Bring-Your-Own Header Key Mode'}</h2>${metrics([['Total live runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Replay runs / RPCs saved',rt.replayRuns+' / '+rt.rpcSaved],['Runtime lift',rt.reuseLiftPct!==null?rt.reuseLiftPct+'%':'No live samples']])}<div class="row actions" style="margin-top:14px"><button type="button" id="runLiveReplayBtn" class="primary">Run Live Cold + Replay Check ↗</button><small id="liveReplayMsg" style="color:#c4d8cf"></small></div></article>
  ${devHtml}
+ ${qaHtml}
  ${proofHtml}
  ${liveReplayHtml}
  <article><h2>APIs Executed via Produck</h2><div class="tags">${apis}</div></article>
