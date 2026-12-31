@@ -493,8 +493,9 @@ export function buildAuditMarkdown(payload){
  if(conv){
   lines.push(
    `## Conventional vs. ClauseKeep Comparison`,
-   `- **Conventional Agent:** ${conv.decision} (${conv.tokens} tokens, ${conv.latencyMs} ms, ${conv.completenessPct}% completeness)`,
-   `- **ClauseKeep Agent:** ${ck.decision} (${ck.tokens} tokens, ${ck.latencyMs} ms, ${ck.completenessPct}% completeness)`,
+   `Coverage method — ${ch.coverageMethod||"unknown"}`,
+   `- **Conventional Agent:** ${conv.decision} (${conv.tokens} tokens, ${conv.latencyMs} ms, ${conv.completenessPct}% coverage)`,
+   `- **ClauseKeep Agent:** ${ck.decision} (${ck.tokens} tokens, ${ck.latencyMs} ms, ${ck.completenessPct}% coverage)`,
    `- **Missed Clauses by Conventional Agent:** ${ch.comparison?.missedClauses?.length||0}`,
    ``
   )

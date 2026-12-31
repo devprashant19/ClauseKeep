@@ -660,7 +660,7 @@ async function downloadAudit(payload,fmt='markdown'){
 $('studioExportMd').onclick=()=>{
  if(!lastResult)return
  const {r,a}=lastResult
- downloadAudit({query:a.query,source:r.source,budget:a.budget,fingerprint:r.fingerprint,clausekeep:{status:r.status,reason:r.reason,tokens:r.minimum,completenessPct:100,evidence:r.trace.evidence,missing:r.trace.missing,exceptions:r.trace.evidence.filter(n=>n.kind==='note').map(n=>n.text)},trustReport:r.trace.trustReport},'markdown')
+ downloadAudit({query:a.query,source:r.source,budget:a.budget,fingerprint:r.fingerprint,clausekeep:{status:r.status,reason:r.reason,tokens:r.minimum,evidence:r.trace.evidence,missing:r.trace.missing,exceptions:r.trace.evidence.filter(n=>n.kind==='note').map(n=>n.text)},trustReport:r.trace.trustReport},'markdown')
 }
 
 // Live Agent Challenge controller
@@ -765,9 +765,10 @@ async function runChallenge(){
   }).join('')
   $('chOut').innerHTML=`<article class="hero"><div class="row"><small>LIVE CHALLENGE · ${esc(d.source)}</small><span class="pill ${cmp.decisionsDiverged?'':'good'}">${cmp.decisionsDiverged?'DECISIONS DIVERGED':'AGENTS AGREED'}</span></div>
    <h2>${esc(d.query)}</h2>
+   <p class="sub">${esc(d.coverageMethod)} · Coverage measures recovered source spans. Other relevant evidence may exist.</p>
    ${metrics([
-    ['Conventional completeness',conv.completenessPct+'%'],
-    ['ClauseKeep completeness',ck.completenessPct+'%'],
+    ['Conventional coverage',conv.completenessPct+'%'],
+    ['ClauseKeep coverage',ck.completenessPct+'%'],
     ['Uniform tokens (Conv vs CK)',conv.tokens+' vs '+ck.tokens],
     ['Latency (Conv vs CK)',conv.latencyMs+' vs '+ck.latencyMs+' ms'],
     ['Missed clauses',cmp.missedClauses.length],
@@ -778,14 +779,14 @@ async function runChallenge(){
      <small>AGENT 1 · CONVENTIONAL RETRIEVER (${conv.tokens} TOKENS · ${conv.latencyMs} MS)</small>
      <h3>${esc(conv.decision)}</h3>
      <p>${esc(conv.reason)}</p>
-     <p><strong>Completeness:</strong> ${conv.spansRecovered} / ${conv.totalRequired} (${conv.completenessPct}%)</p>
+     <p><strong>Coverage:</strong> ${conv.spansRecovered} / ${conv.totalRequired} (${conv.completenessPct}%)</p>
      ${cmp.missedClauses.length?`<p><strong>Missed governing clauses:</strong><br>${cmp.missedClauses.map(m=>`<mark>${esc(m.id)}: ${esc(m.text)}</mark>`).join('<br>')}</p>`:''}
     </div>
     <div>
      <small>AGENT 2 · CLAUSEKEEP (${ck.tokens} TOKENS · ${ck.latencyMs} MS)</small>
      <h3>${esc(ck.status)}</h3>
      <p>${esc(ck.reason)}</p>
-     <p><strong>Completeness:</strong> ${ck.spansRecovered} / ${ck.totalRequired} (${ck.completenessPct}%)${ck.missing.length?` · <span class="tag warn">Missing: ${esc(ck.missing.join(', '))}</span>`:''}</p>
+     <p><strong>Coverage:</strong> ${ck.spansRecovered} / ${ck.totalRequired} (${ck.completenessPct}%)${ck.missing.length?` · <span class="tag warn">Missing: ${esc(ck.missing.join(', '))}</span>`:''}</p>
      ${ck.exceptions.length?`<p><strong>Discovered conditions / exceptions:</strong><br>${ck.exceptions.map(x=>`<span class="tag">${esc(x)}</span>`).join(' ')}</p>`:''}
     </div>
    </div></article>
@@ -956,7 +957,7 @@ $('invExportJson').onclick=()=>{
 }
 $('invExportMd').onclick=()=>{
  if(!lastInv)return
- downloadAudit({query:lastInv.query,source:lastInv.documents.map(x=>x.name).join(', '),budget:lastInv.budget,fingerprint:lastInv.documents[0]?.fingerprint||'multi-doc',clausekeep:{status:lastInv.decisionState||lastInv.status,reason:lastInv.reason,tokens:lastInv.metrics?.packetTokens||0,completenessPct:100,evidence:lastInv.evidence,missing:lastInv.missing,exceptions:lastInv.matrix?.flatMap(m=>m.exceptions||[])||[]},trustReport:{conditionsSatisfied:{met:lastInv.trustIndicators?.requiredConditionsVerified||'0',total:'verified'},resolvedReferences:{resolved:lastInv.trustIndicators?.referencesResolved||'0',total:'resolved'},unresolvedConflicts:lastInv.trustIndicators?.conflictingClaims??0,safetyStatus:lastInv.trustIndicators?.safetyStatus||'0 warnings'}},'markdown')
+ downloadAudit({query:lastInv.query,source:lastInv.documents.map(x=>x.name).join(', '),budget:lastInv.budget,fingerprint:lastInv.documents[0]?.fingerprint||'multi-doc',clausekeep:{status:lastInv.decisionState||lastInv.status,reason:lastInv.reason,tokens:lastInv.metrics?.packetTokens||0,evidence:lastInv.evidence,missing:lastInv.missing,exceptions:lastInv.matrix?.flatMap(m=>m.exceptions||[])||[]},trustReport:{conditionsSatisfied:{met:lastInv.trustIndicators?.requiredConditionsVerified||'0',total:'verified'},resolvedReferences:{resolved:lastInv.trustIndicators?.referencesResolved||'0',total:'resolved'},unresolvedConflicts:lastInv.trustIndicators?.conflictingClaims??0,safetyStatus:lastInv.trustIndicators?.safetyStatus||'0 warnings'}},'markdown')
 }
 
 // Full In-Depth Interactive Tour Guide (14 Features with Auto-Navigate + Element Highlight)
