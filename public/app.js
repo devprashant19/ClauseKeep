@@ -952,11 +952,12 @@ function renderInvestigation(d){
     <div class="trust-item"><small>SAFETY STATUS</small><b>${esc(t.safetyStatus)}</b></div>
    </div></div>
   </div></article>
+  <article id="candidateSources" tabindex="-1"><h2>${esc(d.matrix?.[invSelectedRow]?.provider||"Source")} · Evidence review</h2><p>${(d.matrix?.[invSelectedRow]?.conditionChecks||[]).map(c=>esc((c.met?"✓ ":"Unverified · ")+c.label)).join(" &nbsp; ")}</p><p class="sub">Select a candidate to inspect its sources. Only passages marked “In packet” are sent in the evidence packet.</p></article>
   <article><h2>Interactive Evidence Dependency Graph &amp; Lineage</h2><p class="sub">Click any graph node or passage <strong>Remove ✕</strong> button below to simulate missing evidence and watch recommendations recalculate.</p>
-  ${renderDepSvg(d.dependencyGraph,d.evidence,invExcludedIds)}
-  <div style="margin-top:12px">${(d.evidence||[]).map(n=>`<div class="span-row ${selectedEvIds.has(n.id)?'hl-primary':n.kind==='note'?'hl-note':''}"><div><small>${esc(n.id)} · ${esc(n.docName||n.kind)}${n.pageNumber?' · p.'+n.pageNumber:''}${n.section?' · '+esc(n.section):''}</small><div>${esc(n.text)}</div></div><button type="button" class="inv-rm-ev" data-id="${esc(n.id)}">Remove ✕</button></div>`).join('')}</div></article>`
+  ${renderDepSvg(d.dependencyGraph,d.auditEvidence||d.evidence,invExcludedIds)}
+  <div style="margin-top:12px">${(d.auditEvidence||d.evidence||[]).filter(n=>!selectedEvIds.size||selectedEvIds.has(n.id)).map(n=>`<div class="span-row ${selectedEvIds.has(n.id)?'hl-primary':n.kind==='note'?'hl-note':''}"><div><small>${esc(n.id)} · ${esc(n.docName||n.kind)} · ${d.packet?.evidence?.some(e=>e.id===n.id)?"In packet":"Audit only"}${n.pageNumber?' · p.'+n.pageNumber:''}${n.section?' · '+esc(n.section):''}</small><div>${esc(n.text)}</div></div><button type="button" class="inv-rm-ev" data-id="${esc(n.id)}">Remove ✕</button></div>`).join('')}</div></article>`
 
- document.querySelectorAll('.inv-matrix-row').forEach(tr=>tr.onclick=()=>{invSelectedRow=+tr.dataset.row;renderInvestigation(lastInv)})
+ document.querySelectorAll('.inv-matrix-row').forEach(tr=>tr.onclick=()=>{invSelectedRow=+tr.dataset.row;renderInvestigation(lastInv);$("candidateSources").focus();$("candidateSources").scrollIntoView({block:"start"})})
  document.querySelectorAll('.svg-node,.inv-matrix-row').forEach(el=>{
   el.tabIndex=0
   el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}))}}

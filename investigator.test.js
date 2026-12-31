@@ -131,3 +131,12 @@ test('unrequested features cannot inflate trust counts',async()=>{
  const r=await runFixture([fixtureDoc('Costs $12/month. Includes SSO and email support.')])
  assert.equal(r.trustIndicators.requiredConditionsVerified,'2/2')
 })
+
+test('rejected candidates have audit citations outside the decision packet',async()=>{
+ const r=await runFixture([fixtureDoc('Costs $12/month. Includes SSO.'),fixtureDoc('Costs $42/month. Includes SSO.','two','OakHost')])
+ assert.equal(r.matrix.length,2)
+ for(const id of r.matrix[1].evidenceIds){
+  assert.ok(r.auditEvidence.some(n=>n.id===id&&n.docName))
+  assert.ok(!r.packet.evidence.some(n=>n.id===id))
+ }
+})

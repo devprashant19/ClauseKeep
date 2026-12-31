@@ -382,8 +382,10 @@ export async function investigateDocuments({
   }
  }
  const explanations=buildExplainWhy(sortedMatrix,constraints)
- const graph=buildDependencyGraph(sortedMatrix,evidence,missing,docNameById)
- const lineage=buildLineage(evidence)
+ const auditIds=new Set([...sortedMatrix.flatMap(m=>m.evidenceIds),...seenIds])
+ const auditEvidence=[...auditIds].map(id=>evMap.get(id)).filter(Boolean)
+ const graph=buildDependencyGraph(sortedMatrix,auditEvidence,missing,docNameById)
+ const lineage=buildLineage(auditEvidence)
  const warnings=ws.flatMap(d=>d.warnings.map(w=>`${d.name}: ${w}`))
 
  return {
@@ -402,6 +404,7 @@ export async function investigateDocuments({
   lineage,
   contradictions:contradictionReport,
   packet:fits&&!missing.length?{source:'workspace',evidence}:null,
+  auditEvidence:auditEvidence.map(n=>({...n,docName:docNameById.get(n.id),pageNumber:n.pageNumber})),
   evidence:fits?evidence:[],
   missing,
   metrics:{
