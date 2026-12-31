@@ -501,13 +501,23 @@ const DEFAULT_CLAIMS=[
 $('contraInput').value=JSON.stringify(DEFAULT_CLAIMS,null,2)
 $('contraReset').onclick=()=>{$('contraInput').value=JSON.stringify(DEFAULT_CLAIMS,null,2);runContradictions()}
 async function runContradictions(){
- let claims=DEFAULT_CLAIMS
- try{claims=JSON.parse($('contraInput').value)}catch{}
+ let claims
+ try{claims=JSON.parse($('contraInput').value)}catch{
+  $('contradictionsOut').textContent='Invalid JSON. Enter a list of claims or reset the example.'
+  return
+ }
+ if(!Array.isArray(claims)||!claims.length||claims.length>12||claims.some(c=>typeof c?.text!=='string'||!c.text.trim())){
+  $('contradictionsOut').textContent='Enter 1 to 12 claims, each with a text field.'
+  return
+ }
+ try{
  const resp=await fetch('/api/v1/contradictions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({claims})})
  const d=await resp.json()
+ if(!resp.ok)throw Error(d.error||'Unable to compare claims')
  $('contradictionsOut').innerHTML=`<article class="hero"><small>CONTRADICTION INTELLIGENCE</small><h2>${esc(d.summary)}</h2></article>
  <article class="scroll"><h2>Claims by Source Precedence</h2><table><thead><tr><th>Source</th><th>Type</th><th>Period</th><th>Amount</th><th>Claim</th></tr></thead><tbody>${d.claims.map(c=>`<tr><td><strong>${esc(c.source)}</strong></td><td>${esc(c.sourceType)}</td><td>${esc(c.period)}</td><td>${c.amount!==null?'$'+c.amount:'—'}</td><td>${esc(c.text)}</td></tr>`).join('')}</tbody></table></article>
  <article class="scroll"><h2>Detected Pairwise Relations</h2><table><thead><tr><th>From</th><th>To</th><th>Classification</th><th>Explanation</th></tr></thead><tbody>${d.relations.map(r=>`<tr><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td><span class="tag ${r.type==='DIRECT_CONFLICT'?'warn':'safe'}">${esc(r.type)}</span></td><td>${esc(r.explanation)}</td></tr>`).join('')}</tbody></table></article>`
+ }catch(e){$('contradictionsOut').textContent=e.message}
 }
 $('contraRun').onclick=runContradictions
 
