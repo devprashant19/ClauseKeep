@@ -121,9 +121,9 @@ function runHoldout(budget){
   },
   {
    id:'alternative-candidate-fallback',
-   label:'Alternative smaller complete candidate fits tight budget',
+   label:'Complete timeout candidate fits requested budget',
    run:()=>{
-    const r=evaluate({query:'Gateway timeout 30 seconds',budget:64},{html:altHtml,url:'https://example.org/gw'})
+    const r=evaluate({query:'Gateway timeout 30 seconds',budget},{html:altHtml,url:'https://example.org/gw'})
     const ok=r.status==='REVIEW'&&r.packet!==null&&r.trace.baseline.includes('30 seconds')
     return {passed:ok,actual:r.status}
    }
@@ -151,7 +151,7 @@ function runDiverseSuite(budget){
  const seeTermsHtml='<main><p>Acme Pro costs $19/month (<a href="#terms">See terms</a>).</p><aside id="terms"><p>Introductory rate for month 1 only.</p><p>Renews at $39/month.</p></aside></main>'
 
  const cases=[
-  ['multi-plan-compare','Compare Starter and Studio monthly prices',{budget:Math.max(budget,512)},undefined,r=>r.status==='SUPPORTED'&&/Starter.*\$15/.test(r.reason)&&/Studio.*\$24/.test(r.reason)],
+  ['multi-plan-compare','Compare Starter and Studio monthly prices',{},undefined,r=>r.status==='SUPPORTED'&&/Starter.*\$15/.test(r.reason)&&/Studio.*\$24/.test(r.reason)],
   ['under-10-monthly','Which plans cost under $10 monthly?',{},undefined,r=>r.status==='MATCH'&&/Solo \$7/.test(r.reason)&&!/Starter/.test(r.reason)],
   ['feature-sso-absent','Does Starter include SSO?',{},undefined,r=>r.status==='INSUFFICIENT_EVIDENCE'&&/SSO/i.test(r.reason)],
   ['annual-in-query','Can I buy Starter for $10 per month paid annually?',{},undefined,r=>r.status==='MATCH'&&r.price===9],
@@ -159,7 +159,7 @@ function runDiverseSuite(budget){
   ['vite7-node18-bad','Does Vite 7 support Node.js 18?',{},{html:v7Html,url:'https://vite.dev/blog/announcing-vite7'},r=>r.status==='UNSUPPORTED'],
   ['multi-para-aside','Acme Pro monthly price',{},{html:seeTermsHtml,url:'https://example.org/acme'},r=>r.packet?.evidence.some(n=>n.text.includes('Renews at $39'))],
   ['see-terms-link','Acme Pro',{},{html:seeTermsHtml,url:'https://example.org/acme'},r=>r.packet?.evidence.some(n=>n.text.includes('Introductory rate'))],
-  ['universal-hosting','Find a hosting provider under $20 monthly that supports custom domains, has a free SSL certificate and doesn\'t require annual billing',{budget:1024},{html:hostingHtml,url:'https://example.org/hosting'},r=>r.status==='MATCH'&&r.trace.matrix?.find(m=>m.name==='Provider A')?.decision==='ELIGIBLE'&&r.trace.matrix?.find(m=>m.name==='Provider B')?.decision==='REJECTED'],
+  ['universal-hosting','Find a hosting provider under $20 monthly that supports custom domains, has a free SSL certificate and doesn\'t require annual billing',{},{html:hostingHtml,url:'https://example.org/hosting'},r=>r.status==='MATCH'&&r.trace.matrix?.find(m=>m.name==='Provider A')?.decision==='ELIGIBLE'&&r.trace.matrix?.find(m=>m.name==='Provider B')?.decision==='REJECTED'],
   ['markdown-footnote','Edge monthly cost',{},{html:mdDoc,url:'byoe:markdown'},r=>r.packet?.evidence.some(n=>n.text.includes('Monthly costs $14'))],
   ['csv-table-parse','HostOne',{},{html:csvDoc,url:'byoe:csv'},r=>r.packet?.evidence.some(n=>n.text.includes('$11'))],
   ['xray-node-removal','Starter monthly',{excludedNodeIds:['s5']},undefined,r=>r.status==='INSUFFICIENT_EVIDENCE'&&r.trace.missing.some(m=>m.includes('removed'))]
@@ -167,15 +167,15 @@ function runDiverseSuite(budget){
 
  const items=cases.map(([id,query,opts,doc,check])=>{
   const t=performance.now()
-  const r=evaluate({query,budget,...opts},doc)
+  const r=evaluate({query,...opts,budget},doc)
   const passed=Boolean(check(r))
-  return {id,query,status:r.status,passed,tokens:r.minimum,ms:+(performance.now()-t).toFixed(2)}
+  return {id,query,budget:r.budget,status:r.status,passed,tokens:r.minimum,ms:+(performance.now()-t).toFixed(2)}
  })
  return {items,passed:items.filter(i=>i.passed).length,total:items.length}
 }
 
 function runBlindSuite(budget){
- const bBudget=Math.max(budget,512)
+ const bBudget=budget
  const matrixHtml=`<main><table>
   <tr><th scope="col" colspan="2">HealthVault API</th><th scope="col">Compliance</th></tr>
   <tr><th scope="col">Plan</th><th scope="col">Price</th><th scope="col">HIPAA</th></tr>
@@ -216,8 +216,8 @@ function runBlindSuite(budget){
    const out=check()
    return {id,query,status:out.status,passed:Boolean(out.passed),tokens:out.minimum,ms:+(performance.now()-t).toFixed(2)}
   }
-  const r=evaluate({query,...opts},doc)
-  return {id,query,status:r.status,passed:Boolean(check(r)),tokens:r.minimum,ms:+(performance.now()-t).toFixed(2)}
+  const r=evaluate({query,...opts,budget},doc)
+  return {id,query,budget:r.budget,status:r.status,passed:Boolean(check(r)),tokens:r.minimum,ms:+(performance.now()-t).toFixed(2)}
  })
  return {items,passed:items.filter(i=>i.passed).length,total:items.length}
 }
