@@ -94,3 +94,9 @@ test('Phase 3-5 REST endpoints and extended MCP tools',async t=>{
  assert.equal(mcpVerify.verified,true)
  await client.close()
 })
+
+test('unstructured input cannot prove that all offers fail',async()=>{
+ const r=await investigateDocuments({sessionId:'empty-offers',query:'Find plans under $30',documents:[{name:'notes.html',format:'html',content:'<p>Pricing pending.</p>'}]})
+ assert.equal(r.status,'INSUFFICIENT_EVIDENCE')
+ assert.doesNotMatch(r.reason,/0 of 0/)
+})

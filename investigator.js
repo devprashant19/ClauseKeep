@@ -339,6 +339,9 @@ export async function investigateDocuments({
  }else if(packetTokens>budget){
   status='BUDGET_TOO_SMALL'
   reason=`Increase budget to ${packetTokens} tokens to include required evidence.`
+ }else if(!sortedMatrix.length){
+  status='INSUFFICIENT_EVIDENCE'
+  reason='No structured offers found. Add a plan heading above its price and terms, or inspect individual passages in Evidence Explorer.'
  }else if(chosenRows.length){
   status='MATCH'
   reason=`Best match: ${chosenRows[0].name} (${formatMoney(chosenRows[0].price,chosenRows[0].currency)}/mo) across ${activeDocs.length} document(s).`
