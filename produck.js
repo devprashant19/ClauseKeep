@@ -12,6 +12,10 @@ try{
  verifiedReplayProof=JSON.parse(readFileSync(new URL('./produck-verified-replay.json',import.meta.url),'utf8'))
 }catch{}
 
+// Installation health and hosted API replays cannot prove a development run.
+const developmentDiagnostics=verifiedReplayProof?.developmentDiagnostics??null
+if(verifiedReplayProof)delete verifiedReplayProof.developmentDiagnostics
+
 const runtimeStats={
  totalRuns:0,
  succeeded:0,
@@ -47,7 +51,12 @@ export function getProduckTelemetry(){
    reuseLiftPct
   },
   verifiedReplayProof,
-  cliPluginStatus:'Local produck CLI verified independently (produck doctor PASS daemon/hooks/upload); in-container metrics combine real Produck MCP cold-vs-replay executions and the checked-in CLI replay manifest (produck-verified-replay.json).'
+  developmentVerification:{
+   status:developmentDiagnostics?'NO_SAVED_VARIANT':'UNAVAILABLE',
+   diagnostics:developmentDiagnostics,
+   officialCheck:null,
+   reuseLift:null
+  }
  }
 }
 

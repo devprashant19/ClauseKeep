@@ -162,3 +162,14 @@ test('execution diagnostics distinguish authorization from credits and redact pa
   assert.doesNotMatch(err.message,/never-echo/)
  }
 })
+
+test('installation checks and runtime telemetry never count as official development replay',()=>{
+ const t=getProduckTelemetry()
+ const dev=t.developmentVerification
+ assert.ok(dev.diagnostics.checksPassed>0)
+ assert.equal(dev.diagnostics.checksPassed+dev.diagnostics.warnings+dev.diagnostics.failures,dev.diagnostics.checksTotal)
+ assert.equal(dev.status,'NO_SAVED_VARIANT')
+ assert.equal(dev.officialCheck,null)
+ assert.equal(dev.reuseLift,null)
+ assert.equal(t.verifiedReplayProof.developmentHarness,undefined)
+})

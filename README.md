@@ -111,7 +111,7 @@ Observed local test & evaluation outputs (`npm test`, `npm audit --omit=dev`, `e
   - The controlled suites use the requested budget. At 256 tokens the two-plan comparison requires 322 tokens and returns BUDGET_TOO_SMALL. Custom challenge coverage estimates overlap with the top three source passages and their linked dependencies. It cannot establish that all relevant facts were found.
 - **Produck MCP Cold vs. Repeated Replay (`produck-verified-replay.json`)**:
   - *Runtime Produck MCP* (`https://agentic.tryproduck.com/mcp`, `n = 3` warm replays after `1` cold run): Cold `10300 ms` (`2` RPCs) -> Warm replay avg `6282 ms` (`5911 / 6974 / 5961 ms`, `1` RPC, **50% fewer RPCs**, **39% latency lift**) across `Tavily`, `Exa`, `Firecrawl`, and `frankfurter` with `SUPPORTED` parity and matching SHA-256 evidence fingerprint.
-  - *Development CLI Harness* (`produck mcp`): `17 / 19` `produck_status` checks passing (daemon, hooks, trace upload, judge link OK); `0` matching published personal workflows or network services in local discovery search (`personalWorkflowsCount: 0`, `networkServicesMatched: 0`). Runtime reuse lift is reported separately from local CLI development workflow discovery.
+  - **Development replay** is reported separately in `developmentVerification`. The diagnostic snapshot contains installation checks. Only a saved workflow with recorded `produck check` results can establish development replay. Hosted API timings cannot establish development reuse lift.
 
 ## Known Limitations & FAQ
 

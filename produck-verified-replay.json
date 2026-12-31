@@ -82,7 +82,12 @@
       "passed": true
     }
   ],
-  "developmentHarness": {
+  "developmentDiagnostics": {
+    "observedAt": "2026-12-31T11:16:10Z",
+    "warnings": 1,
+    "failures": 1,
+    "hooksTrusted": true,
+    "historyReadable": false,
     "checksTotal": 19,
     "checksPassed": 17,
     "daemonOk": true,

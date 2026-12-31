@@ -611,20 +611,26 @@ async function loadProduckIntel(){
   $('retryIntel').onclick=loadProduckIntel
   return
  }
- const rt=d.runtime,proof=d.verifiedReplayProof,dh=proof?.developmentHarness
+ const rt=d.runtime,proof=d.verifiedReplayProof,dev=d.developmentVerification,dh=dev?.diagnostics
  const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No runtime Produck calls yet in this container instance — click Run Live Cold + Replay Check below.</span>'
- const devHtml=`<article>
-  <div class="row"><h2>Section A · Official Development Workflow &amp; Harness Verification</h2><span class="tag ${dh?'safe':'warn'}">${dh?dh.checksPassed+' / '+dh.checksTotal+' harness checks passing':'Harness telemetry unavailable'}</span></div>
-  <p class="sub">Measured honestly from local Produck CLI MCP inspection (<code>produck_status</code>, <code>produck_search_personal_workflows</code>, <code>produck_search_network_services</code>). ${esc(d.cliPluginStatus)}</p>
-  ${dh?metrics([
-   ['Daemon & trace upload',dh.daemonOk&&dh.traceUploadOk?'✓ Verified':'✕'],
-   ['Hosted judge linked',dh.hostedJudgeLinked?'✓ Linked':'✕'],
-   ['Published personal workflows',dh.personalWorkflowsCount],
-   ['Network services matched',dh.networkServicesMatched]
-  ]):''}
+ const devHtml=`<article id="developmentVerification">
+  <div class="row"><h2>Development workflow replay</h2><span class="tag warn">${dh?'Awaiting saved workflow':'No harness report'}</span></div>
+  <p>Official <code>produck check</code> has no recorded run for this release. Development pass rate, turns and time savings are unavailable.</p>
+  ${dh?`<h3>Local Produck diagnostics</h3>
+   <p class="sub">Snapshot from <code>produck doctor</code> and workflow discovery · ${esc(dh.observedAt)}. These checks measure the installation.</p>
+   ${metrics([
+    ['Diagnostics passed',dh.checksPassed+' / '+dh.checksTotal],
+    ['Warnings / failures',dh.warnings+' / '+dh.failures],
+    ['Codex hooks',dh.hooksTrusted?'Trusted':'Check required'],
+    ['Hosted judge',dh.hostedJudgeLinked?'Linked':'Check required'],
+    ['Trace upload',dh.traceUploadOk?'Ready':'Check required'],
+    ['Saved workflows',dh.personalWorkflowsCount],
+    ['Matching network services',dh.networkServicesMatched]
+   ])}
+   <details><summary>Why replay is pending</summary><p>One session could not be mapped and a prior task reported an error. No saved variant was available for the before, phase and completion checks.</p></details>`:''}
  </article>`
  const proofHtml=proof?`<article>
-  <div class="row"><h2>Section B · Repeated Live Runtime Cold vs. Replay Proof (n=${proof.replaySampleCount||1} · ${esc(proof.gitCommit)})</h2><span class="tag safe">${esc(proof.replayStatus)} · ${proof.rpcCold} → ${proof.rpcReplay} RPC</span></div>
+  <div class="row"><h2>Recorded API replay (n=${proof.replaySampleCount||1} · ${esc(proof.gitCommit)})</h2><span class="tag safe">${esc(proof.replayStatus)} · ${proof.rpcCold} → ${proof.rpcReplay} RPC</span></div>
   ${metrics([
    ['Cold discovery latency',proof.coldMs+' ms'],
    ['Replay latency (avg of '+(proof.replaySampleCount||1)+')',(proof.avgReplayMs??proof.replayMs)+' ms'],
@@ -636,7 +642,7 @@ async function loadProduckIntel(){
   ${proof.repeatedRuns?.length?`<table style="margin-top:12px"><thead><tr><th>Replay Run</th><th>Latency</th><th>RPCs</th><th>Status</th><th>Fingerprint Match</th></tr></thead><tbody>${proof.repeatedRuns.map(r=>`<tr><td>#${r.run}</td><td>${r.replayMs} ms</td><td>${r.rpcCount}</td><td>${esc(r.status)}</td><td>${r.fingerprintMatch?'✓':'✕'}</td></tr>`).join('')}</tbody></table>`:''}
  </article>`:''
  const liveReplayHtml=rt.recentReplays?.length?`<article class="scroll"><h2>Live Container Replay Log</h2><table><thead><tr><th>Time</th><th>Recipe</th><th>Cold</th><th>Replay</th><th>Lift</th><th>RPCs</th></tr></thead><tbody>${rt.recentReplays.map(r=>`<tr><td>${esc(r.ts)}</td><td>${esc(r.recipeId)}</td><td>${r.coldMs} ms</td><td>${r.replayMs} ms</td><td>${r.latencyLiftPct}%</td><td>${r.rpcCold}→${r.rpcReplay}</td></tr>`).join('')}</tbody></table></article>`:''
- $('produckIntelOut').innerHTML=`<article class="hero"><small>RUNTIME PRODUCK MCP ROUTER · ${esc(d.endpoint)}</small><h2>${d.configured?'Secret Manager / Demo Key Configured':'Bring-Your-Own Header Key Mode'}</h2>${metrics([['Total live runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Replay runs / RPCs saved',rt.replayRuns+' / '+rt.rpcSaved],['Measured runtime lift',rt.reuseLiftPct!==null?rt.reuseLiftPct+'%':'—']])}<div class="row actions" style="margin-top:14px"><button type="button" id="runLiveReplayBtn" class="primary">Run Live Cold + Replay Check ↗</button><small id="liveReplayMsg" style="color:#c4d8cf"></small></div></article>
+ $('produckIntelOut').innerHTML=`<article class="hero"><small>RUNTIME PRODUCK MCP ROUTER · ${esc(d.endpoint)}</small><h2>${d.configured?'Secret Manager / Demo Key Configured':'Bring-Your-Own Header Key Mode'}</h2>${metrics([['Total live runs',rt.totalRuns],['Succeeded / Failed',rt.succeeded+' / '+rt.failed],['Replay runs / RPCs saved',rt.replayRuns+' / '+rt.rpcSaved],['Runtime lift',rt.reuseLiftPct!==null?rt.reuseLiftPct+'%':'—']])}<div class="row actions" style="margin-top:14px"><button type="button" id="runLiveReplayBtn" class="primary">Run Live Cold + Replay Check ↗</button><small id="liveReplayMsg" style="color:#c4d8cf"></small></div></article>
  ${devHtml}
  ${proofHtml}
  ${liveReplayHtml}
@@ -1188,10 +1194,10 @@ const TOUR_FEATURES=[
   id:'produck-intel',cat:'platform',view:'produckIntel',target:'#produckIntelOut',
   badge:'PRODUCK MCP · DEV VS RUNTIME',
   title:'15. Produck Workflow & Reuse Intelligence',
-  summary:'Separates CLI Dev Harness checks (17/19 passing, 0 saved personal workflows) from n=3 repeated hosted Produck MCP replays (39% latency lift, 2→1 RPC).',
-  solves:'Gives judges transparent, non-fabricated engineering replay proof across Tavily, Exa, Firecrawl, and Frankfurter.',
+  summary:'Inspect local setup diagnostics, official workflow verification status and separate hosted API replay measurements.',
+  solves:'Shows which checks ran locally and which measurements came from executing hosted APIs.',
   how:'produck.js runs search({ code }) + execute({ code }) on cold runs and warm execute-only replay in POST /api/v1/produck/replay.',
-  tryIt:'Inspect Section A (Dev Harness) vs. Section B (Repeated Live Runtime Proof) telemetry tables.',
+  tryIt:'Open the development replay details, then compare cold and replay API timings.',
   setup:()=>{loadProduckIntel()}
  },
  {
