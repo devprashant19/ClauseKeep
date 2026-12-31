@@ -94,13 +94,13 @@ function restore(a,tourIdx=-1){
 const initial=input()
 $('reset').onclick=$('demo').onclick=()=>{activeByoe=null;restore(initial)}
 $('live').onclick=()=>{activeByoe=null;restore({...initial,mode:'live',site:'',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})}
-$('produckBtn').onclick=()=>{activeByoe=null;restore({...initial,mode:'produck',ownership:'enterprise',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})}
+$('produckBtn').onclick=()=>{activeByoe=null;restore({...initial,mode:'produck',ownership:'unknown',planTier:'unknown',runtimeVersion:'',query:'GitHub GITHUB_TOKEN rate limit per repository'})}
 
 const tourSteps=[
  ['1. Headline trap ($9* vs $15)',{...initial}],
  ['2. Removed note / budget refusal',{...initial,change:'missing'}],
  ['3. Live Vite 6 vs 7 / Cloudflare',{...initial,mode:'live',site:'Cloudflare',planTier:'paid',query:'CPU time per HTTP request'}],
- ['4. Produck MCP (4 APIs + bundle)',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}]
+ ['4. Produck MCP (4 APIs + bundle)',{...initial,mode:'produck',ownership:'unknown',query:'GitHub GITHUB_TOKEN rate limit per repository'}]
 ]
 $('tour').replaceChildren(
  Object.assign(document.createElement('small'),{textContent:'Guided demo:'}),
@@ -123,7 +123,7 @@ const presets=[
  ['Live: Vite 6 + Node 18',{...initial,mode:'live',site:'Vite',runtimeVersion:'18.20.0',query:'Does Vite 6 support Node.js 18?'}],
  ['Live: Vite 7 + Node 18',{...initial,mode:'live',site:'Vite',runtimeVersion:'18.20.0',query:'Does Vite 7 support Node.js 18?'}],
  ['Live: Cloudflare CPU',{...initial,mode:'live',site:'Cloudflare',planTier:'unknown',query:'CPU time per HTTP request'}],
- ['Produck: GitHub rate limit',{...initial,mode:'produck',ownership:'enterprise',query:'GitHub GITHUB_TOKEN rate limit per repository'}],
+ ['Produck: GitHub rate limit',{...initial,mode:'produck',ownership:'unknown',query:'GitHub GITHUB_TOKEN rate limit per repository'}],
  ['Produck: Cloudflare pricing + FX',{...initial,mode:'produck',budget:768,query:'Cloudflare Workers Paid plan USD pricing'}]
 ]
 $('presets').replaceChildren(...presets.map(([label,cfg])=>{
@@ -633,7 +633,7 @@ $('devLangPy').onclick=()=>{devLang='py';renderDevCode()}
 renderDevCode()
 $('samplePacket').textContent=JSON.stringify({decision:'ELIGIBLE',candidate:'CloudBox Pro',verifiedConstraints:5,missingConstraints:[],conflicts:[],evidence:[{source:'pricing.html',section:'CloudBox Pro',text:'Costs $19/month with monthly billing, SSO, and 99.95% uptime.'},{source:'refunds.md',section:'CloudBox Professional',text:'Offers a 30-day money-back guarantee without annual commitment.'}],tokens:184},null,2)
 $('sampleLive').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'Does Vite 6 support Node.js 18?',mode:'live',site:'Vite',runtimeVersion:'18.20.0',budget:512})+"'"
-$('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'produck',ownership:'enterprise',budget:512})+"'"
+$('sampleProduck').textContent="curl -X POST "+location.origin+"/api/v1/search -H 'Content-Type: application/json' -d '"+JSON.stringify({query:'GitHub GITHUB_TOKEN rate limit per repository',mode:'produck',ownership:'unknown',budget:512})+"'"
 $('mcp').textContent=location.origin+'/mcp'
 $('sampleMcp').textContent="curl -X POST "+location.origin+"/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '"+JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'investigate_documents',arguments:{query:'Compare Starter and Studio monthly prices',budget:512,documents:[{name:'pricing.html',format:'html',content:'<p>Starter $15/mo</p>'}]}}})+"'"
 
