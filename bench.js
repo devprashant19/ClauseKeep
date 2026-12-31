@@ -15,7 +15,7 @@ function separatedCatalog(){
  return '<main><h1>Northstar · Subscription pricing</h1>'+sections+'<section><h2>Billing footnotes</h2>'+notes+'</section></main>'
 }
 
-function fixedWindow(nodes,startId,budget,source){
+export function fixedWindow(nodes,startId,budget,source){
  const idx=nodes.findIndex(n=>n.id===startId)
  if(idx<0)return []
  const picked=[]

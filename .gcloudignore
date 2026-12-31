@@ -11,5 +11,7 @@
 !bench.js
 !produck.js
 !produck-verified-replay.json
+!evaluation/
+!evaluation/**
 !public/
 !public/**

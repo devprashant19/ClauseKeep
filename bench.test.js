@@ -1,4 +1,5 @@
 import {benchmark,runBattleArena} from './bench.js'
+import {runIndependentEvaluation,SUPPORTED_BUDGETS} from './evaluation/runner.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -32,6 +33,29 @@ test('Battle Arena uses uniform token accounting and independent baseline evalua
  assert.equal(ck.qualificationPreserved,true)
  assert.equal(ck.decision,'EXCEEDS_LIMIT')
  assert.match(bm.decision,/Proceed \(\$9/)
+})
+
+test('Phase 2: independent 104-case evaluation across 10 domains and 6 exact budgets without silent budget bumps',()=>{
+ const r512=runIndependentEvaluation(512)
+ assert.ok(r512.totalCases>=100)
+ assert.equal(r512.domains,10)
+ assert.equal(r512.silentBudgetIncrease,false)
+ assert.ok(r512.strategies.clauseKeep.decisionAccuracy>=95)
+ assert.equal(r512.strategies.clauseKeep.falseApprovalRate,0)
+ assert.ok(r512.strategies.clauseKeep.decisionAccuracy>r512.strategies.bm25Top1.decisionAccuracy)
+ assert.ok(r512.strategies.clauseKeep.decisionAccuracy>r512.strategies.fixedWindow.decisionAccuracy)
+
+ // Budget integrity: 64-token budget refuses honestly instead of silently escalating budget
+ const r64=runIndependentEvaluation(64)
+ assert.equal(r64.budget,64)
+ assert.ok(r64.strategies.clauseKeep.insufficientBudgetCount>0)
+ assert.equal(r64.strategies.clauseKeep.falseApprovalRate,0)
+
+ // Holdout split & 2048 ceiling check
+ assert.equal(SUPPORTED_BUDGETS.includes(1024)&&SUPPORTED_BUDGETS.includes(2048),true)
+ const rHoldout=runIndependentEvaluation(1024,{split:'holdout'})
+ assert.ok(rHoldout.totalCases>=20)
+ assert.ok(rHoldout.strategies.clauseKeep.decisionAccuracy>=90)
 })
 
 test('refusals cannot be reported as token savings',()=>{

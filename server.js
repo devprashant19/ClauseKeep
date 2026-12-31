@@ -5,6 +5,7 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import {search,sourcesList,markdownOrCsvToHtml,resolveByoeDoc} from './live.js'
 import {benchmark,runBattleArena,runAgentChallenge,buildAuditMarkdown} from './bench.js'
+import {runIndependentEvaluation,SUPPORTED_BUDGETS} from './evaluation/runner.js'
 import {evaluate} from './engine.js'
 import {analyzeContradictions,DEFAULT_CONFLICT_SCENARIO} from './contradictions.js'
 import {runProduckWorkflow,runProduckReplay,ProduckError,DEFAULT_PRODUCK_URL,getProduckTelemetry} from './produck.js'
@@ -118,6 +119,7 @@ app.get('/api/v1/schema',(_,res)=>res.json({
   {method:'GET',path:'/ready'},
   {method:'GET',path:'/api/v1/schema'},
   {method:'GET',path:'/api/v1/benchmark?budget=256'},
+  {method:'GET',path:'/api/v1/evaluation?budget=512'},
   {method:'GET',path:'/api/v1/produck/status'},
   {method:'GET',path:'/api/v1/produck/intelligence'},
   {method:'POST',path:'/api/v1/search'},
@@ -154,11 +156,23 @@ app.get('/api/v1/produck/intelligence',(_,res)=>res.json({
 
 app.get('/api/v1/benchmark',(req,res)=>{
  const budget=Number(req.query.budget)
- if(![64,128,256,512].includes(budget)){
-  return res.status(400).json({error:'Budget must be 64, 128, 256, or 512.',code:'VALIDATION_ERROR'})
+ if(![64,128,256,512,1024,2048].includes(budget)){
+  return res.status(400).json({error:'Budget must be 64, 128, 256, 512, 1024, or 2048.',code:'VALIDATION_ERROR'})
  }
  if(!runs.has(budget))runs.set(budget,benchmark(budget))
  res.json(runs.get(budget))
+})
+
+const evalRuns=new Map()
+app.get('/api/v1/evaluation',(req,res)=>{
+ const budget=Number(req.query.budget||512)
+ const split=z.enum(['all','regression','challenge','holdout']).default('all').parse(req.query.split||'all')
+ if(!SUPPORTED_BUDGETS.includes(budget)){
+  return res.status(400).json({error:'Budget must be 64, 128, 256, 512, 1024, or 2048.',code:'VALIDATION_ERROR'})
+ }
+ const key=budget+':'+split
+ if(!evalRuns.has(key))evalRuns.set(key,runIndependentEvaluation(budget,{split}))
+ res.json(evalRuns.get(key))
 })
 
 app.post('/api/v1/arena',async(req,res)=>{

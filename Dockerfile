@@ -3,6 +3,7 @@ WORKDIR /service
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit && npm cache clean --force
 COPY server.js engine.js indexer.js constraints.js contradictions.js live.js bench.js produck.js produck-verified-replay.json ./
+COPY evaluation/ ./evaluation/
 COPY public/ ./public/
 ENV NODE_ENV=production
 USER node

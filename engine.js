@@ -152,7 +152,7 @@ export function evaluate(input,doc={}){
   runtimeVersion
  })
  const effectiveBilling=constraints.billing
- const effectiveLimit=constraints.maxPrice??limit
+ const effectiveLimit=constraints.maxPrice??(input.limitExplicit?limit:(isCustomDoc?null:limit))
  const nodes=parse(html)
  const ranked=rank(nodes,query,{profile})
  const wall=isCustomDoc?isInaccessiblePage(nodes,html):false
@@ -178,9 +178,10 @@ export function evaluate(input,doc={}){
   ||(isCustomDoc&&offers.length>=1&&['compare','filter','feature_check'].includes(constraints.intent))
  )
  if(runUniversalOfferPath){
+  const namedInQuery=offers.filter(o=>new RegExp(`\\b${o.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`,'i').test(query))
   const targetOffers=constraints.intent==='compare'&&constraints.plansMentioned.length>=2
    ?offers.filter(o=>constraints.plansMentioned.some(p=>p.toLowerCase()===o.name.toLowerCase()))
-   :offers
+   :(constraints.intent==='feature_check'&&namedInQuery.length?namedInQuery:offers)
   if(targetOffers.length){
    const matrix=evaluateConditionalOffers(targetOffers,constraints)
    const eligibleOffers=matrix.filter(m=>m.decision==='ELIGIBLE')
@@ -192,7 +193,7 @@ export function evaluate(input,doc={}){
      ?Math.abs(a.price-constraints.maxPrice)-Math.abs(b.price-constraints.maxPrice)
      :a.price-b.price
    })
-   const packRows=constraints.intent==='filter'
+   const packRows=['filter','feature_check'].includes(constraints.intent)
     ?(eligibleOffers.length?eligibleOffers:[byNearest[0]])
     :matrix
    const seen=new Set(),evidence=[],missing=[]
@@ -229,10 +230,17 @@ export function evaluate(input,doc={}){
     reason='Comparison ('+effectiveBilling+'): '+summary+'.'
    }else{
     const eligible=matrix.filter(m=>m.decision==='ELIGIBLE')
+    const anyMissing=matrix.some(m=>m.decision==='NEEDS_EVIDENCE')
     const allNeedEvidence=matrix.length>0&&matrix.every(m=>m.decision==='NEEDS_EVIDENCE')
-    status=eligible.length?'MATCH':(allNeedEvidence?'INSUFFICIENT_EVIDENCE':'UNSUPPORTED')
+    if(constraints.intent==='feature_check'){
+     status=eligible.length?'SUPPORTED':(allNeedEvidence?'INSUFFICIENT_EVIDENCE':'UNSUPPORTED')
+    }else{
+     status=eligible.length?'MATCH':((allNeedEvidence||(anyMissing&&!matrix.some(m=>m.decision==='REJECTED'&&!/annual/i.test(m.reason))))&&constraints.requiredFeatures.length?'INSUFFICIENT_EVIDENCE':'UNSUPPORTED')
+    }
     reason=eligible.length
-     ?`${eligible.length} of ${matrix.length} offers qualify (${eligible.map(e=>`${e.name} ${formatMoney(e.price,e.currency)}/mo`).join(', ')}).`
+     ?(constraints.intent==='feature_check'
+      ?`${eligible.map(e=>e.name).join(', ')} includes ${(constraints.requiredFeatures||[]).join(', ')||'requested feature'}.`
+      :`${eligible.length} of ${matrix.length} offers qualify (${eligible.map(e=>`${e.name} ${formatMoney(e.price,e.currency)}/mo`).join(', ')}).`)
      :`0 of ${matrix.length} offers satisfy all constraints (closest: ${byNearest.map(m=>`${m.name}: ${m.reason}`).slice(0,3).join('; ')}).`
    }
    const decisionState=status==='MATCH'?'ELIGIBLE':status==='INSUFFICIENT_EVIDENCE'?'NEEDS_EVIDENCE':status==='UNSUPPORTED'&&(matrix.every(m=>m.decision==='OVER_BUDGET'))?'OVER_BUDGET':status
@@ -325,8 +333,16 @@ export function evaluate(input,doc={}){
    reason=`${evaluated[0].name} includes ${constraints.requiredFeatures.join(', ')}.`
   }
  }else if(top&&isCustomDoc){
-  status='REVIEW'
-  reason='Ranked source passages only. Check applicability before acting.'
+  const qTerms=(query.toLowerCase().match(/[\p{L}\d]+/gu)||[]).filter(w=>w.length>2&&!/^(?:what|how|does|the|and|for|with|from|limit|rate|price|cost)$/.test(w))
+  const docLower=nodes.map(n=>n.text.toLowerCase()).join(' ')
+  const termHits=qTerms.filter(w=>docLower.includes(w)).length
+  if(qTerms.length>=3&&termHits===0){
+   status='INSUFFICIENT_EVIDENCE'
+   reason='None of the domain query terms matched retrieved document passages.'
+  }else{
+   status='REVIEW'
+   reason='Ranked source passages only. Check applicability before acting.'
+  }
   const rates=top.text.match(/^The rate limit for GITHUB_TOKEN is ([0-9,]+) requests per hour per repository\.\s+For requests to resources that belong to a GitHub Enterprise Cloud account, the limit is ([0-9,]+) requests per hour per repository\.$/i)
   if(rates&&source.startsWith('https://docs.github.com/')&&/github_token/i.test(query)){
    if(ownership==='unknown'){

@@ -76,28 +76,43 @@ function extractDynamicTerms(q){
   if(phrase&&!/^(?:annual|yearly|month[- ]to[- ]month|annual commitment)/.test(phrase))neg.push(phrase)
  }
 
- // Positive terms including either X or Y boolean groups
+ // Independent "either X or Y" OR-groups anywhere in query
  const withoutOptional=q.replace(/\b(?:preferably|optionally|optional|bonus|nice to have)\s+[^.?]+/gi,' ')
- for(const m of withoutOptional.matchAll(/\b(?:supports?|with|has|have|includes?|offers?|provides?|featuring|capable of)\s+(?:\(\s*)?([^.?()]+?)(?:\s*\))?(?=(?:\b(?:without|excludes?|avoid|doesn['’]?t|does\s+not|don['’]?t|do\s+not|but\s+under|and\s+(?:that|which|does|doesn['’]?t|is|are|costs?|under|below|above|between|at|without|no)|that\s+(?:does|doesn['’]?t|is|are|costs?)|which\s+(?:does|doesn['’]?t|is|are|costs?))\b|[.?]|$))/gi)){
+ for(const m of withoutOptional.matchAll(/\beither\s+([^,.?]+?)\s+or\s+([^,.?]+?)(?=(?:,|;|\band\b|\bwithout\b|\bexcluding\b|\bexcludes?\b|\bthat\b|\bwhich\b|[.?]|$))/gi)){
+  const a=normalizeCanonicalTerm(m[1].replace(/\b(?:a|an|the|supports?|with|has|includes?)\b/gi,' '))
+  const b=normalizeCanonicalTerm(m[2].replace(/\b(?:a|an|the|supports?|with|has|includes?)\b/gi,' '))
+  if(a&&b&&a!==b)anyGroups.push({anyOf:[a,b]})
+ }
+
+ // Positive terms including either X or Y boolean groups (strip negated "doesn't require/include/support ..." clauses first)
+ const cleanPositive=withoutOptional.replace(/\b(?:doesn['’]?t|does\s+not|don['’]?t|do\s+not|didn['’]?t|not|never|avoid|without)\s+(?:require|include|support|offer|provide|have)\s+[^,.?]+/gi,' ')
+ for(const m of cleanPositive.matchAll(/(?:\b(?:supports?|supporting|with|has|have|includes?|including|offers?|offering|provides?|providing|featuring|requires?|requiring|capable of)\s+)(?:\(\s*)?([^.?()]+?)(?:\s*\))?(?=(?:\b(?:without|excludes?|avoid|doesn['’]?t|does\s+not|don['’]?t|do\s+not|but\s+under|and\s+(?:that|which|does|doesn['’]?t|is|are|costs?|under|below|above|between|at|without|no)|that\s+(?:does|doesn['’]?t|is|are|costs?)|which\s+(?:does|doesn['’]?t|is|are|costs?))\b|[.?]|$))/gi)){
   const clause=m[1].trim()
+  if(/^(?:dropped|removed|added|changed)\b/i.test(clause))continue
   if(/\beither\b|\bor\b/i.test(clause)){
    for(const seg of clause.split(/,|\band\b/i)){
     const grp=splitOrGroup(seg)
     if(grp)anyGroups.push(grp)
     else{
-     const norm=normalizeCanonicalTerm(seg.replace(/\b(?:a|an|the|free|supports?|with|has|have|includes?|that|which)\b/gi,' '))
+     const norm=normalizeCanonicalTerm(seg.replace(/\b(?:a|an|the|supports?|supporting|with|has|have|includes?|that|which)\b/gi,' '))
      if(norm)req.push(norm)
     }
    }
   }else{
    for(let p of clause.split(/,|\band\b/i)){
-    p=p.replace(/\b(?:a|an|the|free|supports?|with|has|have|includes?|that|which)\b/gi,' ').trim()
+    p=p.replace(/\b(?:a|an|the|supports?|supporting|with|has|have|includes?|that|which)\b/gi,' ').trim()
+    if(/\b\d+[- ]?(?:day|month|year|seat|user)\b/i.test(p)||/\b\d+(?:\.\d+)?%\b/.test(p))continue
     const norm=normalizeCanonicalTerm(p)
     if(norm)req.push(norm)
    }
   }
  }
- return {req:[...new Set(req)],neg:[...new Set(neg)],anyGroups,optional:[...new Set(optional)]}
+ const uniqAny=[],seenAny=new Set()
+ for(const g of anyGroups){
+  const key=[...g.anyOf].sort().join('|')
+  if(!seenAny.has(key)){seenAny.add(key);uniqAny.push(g)}
+ }
+ return {req:[...new Set(req)],neg:[...new Set(neg)],anyGroups:uniqAny,optional:[...new Set(optional)]}
 }
 
 function cleanTerm(raw){
@@ -105,7 +120,8 @@ function cleanTerm(raw){
  if(!cleaned||cleaned.length<2||STOP_TERMS.has(cleaned))return ''
  if(/^\$?\d+(?:\.\d+)?%?$/.test(cleaned))return ''
  if(/^(?:usd|eur|gbp|inr|cad|aud|month|monthly|annual|annually)$/i.test(cleaned))return ''
- if(/^\d+\s*(?:seats?|users?|days?|months?)$/i.test(cleaned))return ''
+ if(/^\d+\s*[- ]?\s*(?:seats?|users?|days?|months?|years?)(?:\s+(?:refund|warranty|coverage|term))?$/i.test(cleaned))return ''
+ if(/\b\d+[- ]day\b|\bat\s+least\b/i.test(cleaned))return ''
  return cleaned
 }
 
@@ -202,51 +218,54 @@ function parsePriceBounds(q,opts){
   return {min,minInc,max,maxInc,eq,priceOperator,currency,queryMaxPrice,contradictory}
  }
 
- // 3. Lower & Upper clauses scanned independently so compound queries ("above $7 but below $15", "above $30 under $20") work!
- const ltM=q.match(new RegExp(`(?:strictly\\s+)?(?:under|below|less\\s+than|fewer\\s+than|cheaper\\s+than|lower\\s+than|<(?!=))\\s*${valPat}`,'i'))
- const lteM=q.match(new RegExp(`(?:at\\s+most|up\\s+to|no\\s+more\\s+than|not\\s+more\\s+than|within|<=|budget(?:\\s+of)?|max(?:imum)?(?:\\s+of)?)\\s*${valPat}`,'i'))
-  ||q.match(new RegExp(`${valPat}\\s*(?:or\\s+less|max(?:imum)?|limit|cap)\\b`,'i'))
-  ||(!ltM&&q.match(new RegExp(`\\bfor\\s+${valPat}(?!\\s*(?:percent|%|years?|months?|days?|seats?|users?))`,'i')))
- const gtM=q.match(new RegExp(`(?:strictly\\s+)?(?:over|above|more\\s+than|greater\\s+than|exceeds?|higher\\s+than|>(?!=))\\s*${valPat}`,'i'))
- const gteM=q.match(new RegExp(`(?:at\\s+least|minimum(?:\\s+of)?|>=)\\s*${valPat}`,'i'))
-  ||q.match(new RegExp(`${valPat}\\s*(?:or\\s+more|min(?:imum)?)\\b`,'i'))
- const eqM=q.match(new RegExp(`(?:exactly|precisely|equal\\s+to|=)\\s*${valPat}`,'i'))
+ // 3. Lower & Upper clauses scanned independently (exclude non-monetary duration/seat numbers)
+ const valPatMoney=`(${symPrefix})\\s*(\\d+(?:\\.\\d+)?)\\s*(${curSuffix})?|(\\d+(?:\\.\\d+)?)\\s*(${curSuffix})(?!\\s*[- ]?(?:day|days|month|months|year|years|seat|seats|user|users|%|uptime|refund|ms|sec))`
+ const extractVal=m=>m?Number(m[2]||m[4]):null
+ const extractCur=m=>m?normalizeCurrency(m[1]||m[3]||m[5]):null
+ const ltM=q.match(new RegExp(`(?:strictly\\s+)?(?:under|below|less\\s+than|fewer\\s+than|cheaper\\s+than|lower\\s+than|<(?!=))\\s*(?:${valPatMoney})`,'i'))
+ const lteM=q.match(new RegExp(`(?:at\\s+most|up\\s+to|no\\s+more\\s+than|not\\s+more\\s+than|within|<=|budget(?:\\s+of)?|max(?:imum)?(?:\\s+of)?)\\s*(?:${valPatMoney})`,'i'))
+  ||q.match(new RegExp(`(?:${valPatMoney})\\s*(?:or\\s+less|max(?:imum)?|limit|cap)\\b`,'i'))
+  ||(!ltM&&q.match(new RegExp(`\\bfor\\s+(?:${valPatMoney})(?!\\s*(?:percent|%|years?|months?|days?|seats?|users?))`,'i')))
+ const gtM=q.match(new RegExp(`(?:strictly\\s+)?(?:over|above|more\\s+than|greater\\s+than|exceeds?|higher\\s+than|>(?!=))\\s*(?:${valPatMoney})`,'i'))
+ const gteM=q.match(new RegExp(`(?:at\\s+least|minimum(?:\\s+of)?|>=)\\s*(?:${valPatMoney})`,'i'))
+  ||q.match(new RegExp(`(?:${valPatMoney})\\s*(?:or\\s+more|min(?:imum)?)\\b`,'i'))
+ const eqM=q.match(new RegExp(`(?:exactly|precisely|equal\\s+to|=)\\s*(?:${valPatMoney})`,'i'))
 
  if(eqM){
-  eq=Number(eqM[2]);min=eq;max=eq;minInc=true;maxInc=true;priceOperator='eq';queryMaxPrice=eq
-  currency=normalizeCurrency(eqM[1]||eqM[3])
+  eq=extractVal(eqM);min=eq;max=eq;minInc=true;maxInc=true;priceOperator='eq';queryMaxPrice=eq
+  currency=extractCur(eqM)
  }
  if(ltM){
-  const v=Number(ltM[2])
+  const v=extractVal(ltM)
   if(max===null||v<=max){max=v;maxInc=false}
   priceOperator='lt';queryMaxPrice=v
-  currency=currency||normalizeCurrency(ltM[1]||ltM[3])
+  currency=currency||extractCur(ltM)
  }
  if(lteM){
-  const v=Number(lteM[2])
+  const v=extractVal(lteM)
   if(max===null||v<max){max=v;maxInc=true}
   if(!ltM)priceOperator='lte'
   queryMaxPrice=queryMaxPrice??v
-  currency=currency||normalizeCurrency(lteM[1]||lteM[3])
+  currency=currency||extractCur(lteM)
  }
  if(gtM){
-  const v=Number(gtM[2])
+  const v=extractVal(gtM)
   if(min===null||v>=min){min=v;minInc=false}
   if(max===null)priceOperator='gt'
   else priceOperator='between'
-  currency=currency||normalizeCurrency(gtM[1]||gtM[3])
+  currency=currency||extractCur(gtM)
  }
  if(gteM){
-  const v=Number(gteM[2])
+  const v=extractVal(gteM)
   if(min===null||v>min){min=v;minInc=true}
   if(max===null&&!gtM)priceOperator='gte'
   else if(max!==null)priceOperator='between'
-  currency=currency||normalizeCurrency(gteM[1]||gteM[3])
+  currency=currency||extractCur(gteM)
  }
 
  if(opts.limitExplicit){
   max=opts.limit;maxInc=true;priceOperator='lte';queryMaxPrice=opts.limit
- }else if(max===null&&opts.limit!==undefined&&opts.limit!==null&&!min&&eq===null){
+ }else if(max===null&&!min&&eq===null){
   queryMaxPrice=null
  }
 
@@ -254,7 +273,7 @@ function parsePriceBounds(q,opts){
   if(min>max||(min===max&&(!minInc||!maxInc)))contradictory=true
  }
  if(eq!==null){
-  if((ltM&&eq>=Number(ltM[2]))||(lteM&&eq>Number(lteM[2]))||(gtM&&eq<=Number(gtM[2]))||(gteM&&eq<Number(gteM[2])))contradictory=true
+  if((ltM&&eq>=extractVal(ltM))||(lteM&&eq>extractVal(lteM))||(gtM&&eq<=extractVal(gtM))||(gteM&&eq<extractVal(gteM)))contradictory=true
  }
 
  if(!currency){
@@ -271,7 +290,8 @@ export function interpretQuery(query,opts={}){
  const plansMentioned=knownPlans.filter(p=>tokens.includes(p.toLowerCase()))
 
  const bounds=parsePriceBounds(q,opts)
- const maxPrice=opts.limitExplicit?opts.limit:(bounds.queryMaxPrice??opts.limit??null)
+ const hasQueryBound=bounds.queryMaxPrice!==null||bounds.min!==null||bounds.eq!==null
+ const maxPrice=opts.limitExplicit?opts.limit:(hasQueryBound?bounds.queryMaxPrice:null)
 
  const annualProhibited=/(?:doesn['’]?t|does not|don['’]?t|do not|no|without|avoid|never)\s+(?:require\s+)?(?:an?\s+|the\s+)?annual|month[- ]to[- ]month\s+only/i.test(q)
  const cleanedForReq=q.replace(/(?:doesn['’]?t|does not|don['’]?t|do not|not|no|without|avoid|never)\s+(?:require\s+)?(?:an?\s+|the\s+)?annual/gi,' ')
@@ -324,9 +344,9 @@ export function interpretQuery(query,opts={}){
  const isAmbiguous=/^\s*(?:which\s+is\s+better|best\s+plan|cheap(?:est)?\s+good\s+option|recommend\s+something)\s*\??\s*$/i.test(q)
 
  const isCompare=/\b(compare|versus|vs\.?|difference between)\b/i.test(q)||plansMentioned.length>=2
- const isFilter=/\b(which|what|find|list|show|any|pick|choose|recommend)\b.*\b(plans?|providers?|tiers?|options?|hosting|services?|vendors?|subscriptions?|policies?)\b/i.test(q)
-  ||((bounds.queryMaxPrice!==null||bounds.min!==null||bounds.eq!==null)&&!plansMentioned.length&&(requiredFeatures.length>0||prohibitedTerms.length>0||dynamic.anyGroups.length>0||seatMatch!==null||refundMatch!==null||uptimeMatch!==null))
- const isFeatureCheck=/\b(include|includes|have|has|support|supports|offer|offers|provide|provides|come with|feature)\b/i.test(q)&&(requiredFeatures.length>0||prohibitedTerms.length>0)&&!isFilter
+ const isFilter=/\b(which|what|find|list|show|any|pick|choose|recommend)\b.*\b(plans?|providers?|tiers?|options?|hosting|services?|vendors?|subscriptions?|policies?|fares?|tickets?|warrant(?:y|ies)|licenses?|packages?|products?|offers?)\b/i.test(q)
+  ||(hasQueryBound&&!plansMentioned.length&&(requiredFeatures.length>0||prohibitedTerms.length>0||dynamic.anyGroups.length>0||seatMatch!==null||refundMatch!==null||uptimeMatch!==null||/^(?:which|what|find|list|show)\b/i.test(q)))
+ const isFeatureCheck=/^(?:does|do|can|will|is|are)\b|\b(include|includes|supports|supporting|offers|provides)\b/i.test(q)&&(requiredFeatures.length>0||prohibitedTerms.length>0)&&!isFilter
 
  let intent='lookup'
  if(contradictionReasons.length)intent='invalid'
@@ -401,8 +421,12 @@ export function matchTermInText(term,text){
  const pat=FEATURE_PATTERNS.find(([n])=>n===term)?.[1]
  const escaped=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')
  const re=pat||new RegExp(`\\b${escaped}\\b`,'i')
- const negRe=new RegExp(`(?:no|without|excludes?|not\\s+include|does\\s+not\\s+(?:include|support)|requires\\s+upgrade\\s+for)\\s+(?:${re.source})`,'i')
+ const negRe=new RegExp(`(?:no|without|excludes?|not\\s+include|not\\s+included|does\\s+not\\s+(?:include|support)|requires\\s+upgrad(?:e|ing)\\s+(?:for|to))\\s+(?:${re.source})`,'i')
  if(negRe.test(text))return false
+ if(/(?:^|[:·\s])not\s+included\b/i.test(text)&&re.test(text))return false
+ if(/\b(?:hipaa|baa)\b/i.test(term)&&/\bnot\s+included\b|\brequires?\s+upgrad(?:e|ing)\b/i.test(text)&&/\b(?:hipaa|baa)\b/i.test(text))return false
+ if(term==='free changes'&&/\$?\d+\s*change\s+fee|non-refundable/i.test(text))return false
+ if(term==='accidental liquid protection'&&/excludes?\s+accidental\s+liquid/i.test(text))return false
  if(re.test(text))return true
  return null
 }
