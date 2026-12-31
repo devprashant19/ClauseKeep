@@ -163,11 +163,43 @@ app.get('/api/v1/schema',(_,res)=>res.json({
  ]
 }))
 
+const indexSchema=z.object({sessionId:z.uuidv4().optional(),replace:z.boolean().default(true),documents:z.array(docItemSchema).min(1).max(12)})
+const bodySchemas={
+ search:schema,stream:schema,workflow:schema,replay:schema,index:indexSchema,
+ investigate:investigateSchema,compare:investigateSchema,explain:investigateSchema,
+ challenge:schema.partial({query:true}),arena:schema.partial({query:true}),
+ contradictions:z.object({claims:z.array(z.object({source:z.string(),subject:z.string(),text:z.string()})).max(12).optional()}),
+ report:z.looseObject({format:z.enum(['json','markdown']).optional(),challenge:z.record(z.string(),z.unknown()).optional()}),
+ 'time-machine':z.object({query:schema.shape.query.optional(),docV1:docItemSchema.optional(),docV2:docItemSchema.optional(),limit:schema.shape.limit,billing:z.enum(['monthly','annual']).optional(),plan:z.string().optional(),priorFingerprint:z.string().optional()}),
+ mcp:z.looseObject({jsonrpc:z.literal('2.0'),method:z.string()})
+}
+function describePaths(paths){
+ for(const [path,item] of Object.entries(paths)){
+  const op=item.get||item.post,key=path.split('/').at(-1)
+  const json={type:'object',additionalProperties:true}
+  const content=key==='stream'?{'application/x-ndjson':{schema:{type:'string'}}}:{'application/json':{schema:json}}
+  if(key==='report')content['text/markdown']={schema:{type:'string'}}
+  op.responses={'200':{description:'Successful response',content},default:{description:'Request or service error',content:{'application/json':{schema:{type:'object',properties:{error:{type:'string'},code:{type:'string'}}}}}}}
+  if(item.post){
+   const input=z.toJSONSchema(bodySchemas[key],{io:'input'})
+   delete input.$schema
+   if(['investigate','compare','explain'].includes(key))input.anyOf=[{required:['documents']},{required:['sessionId']}]
+   if(input.properties.sessionId)input.properties.sessionId.description='Private UUID v4 returned by index. In-memory only, expires after 15 minutes or instance restart. Inline documents are temporary.'
+   op.requestBody={required:true,content:{'application/json':{schema:input}}}
+  }
+  if(['benchmark','evaluation'].includes(key))op.parameters=[{name:'budget',in:'query',schema:{type:'integer',enum:[64,128,256,512,1024,2048]}}]
+  if(key==='evaluation')op.parameters.push({name:'split',in:'query',schema:{type:'string',enum:['all','regression','challenge','holdout']}})
+ }
+ return paths
+}
 app.get('/api/v1/openapi.json',(req,res)=>res.json({
  openapi:'3.1.0',
  info:{title:'ClauseKeep API',version:'1.0.0',description:'Evidence-aware search, multi-document agent investigation, and constraint verification API.'},
  servers:[{url:req.protocol+'://'+req.get('host')}],
- paths:{
+ paths:describePaths({
+  '/api/v1/produck/status':{get:{summary:'Produck availability'}},
+  '/api/v1/schema':{get:{summary:'API discovery'}},
+  '/api/v1/openapi.json':{get:{summary:'OpenAPI description'}},
   '/health':{get:{summary:'Health check'}},
   '/ready':{get:{summary:'Readiness check'}},
   '/api/v1/search':{post:{summary:'Verify single-document query under strict token budget'}},
@@ -187,7 +219,7 @@ app.get('/api/v1/openapi.json',(req,res)=>res.json({
   '/api/v1/produck/intelligence':{get:{summary:'Development & Runtime Produck telemetry'}},
   '/api/v1/report':{post:{summary:'Export Markdown or JSON audit report'}},
   '/mcp':{post:{summary:'Stateless Streamable HTTP MCP server'}}
- }
+ })
 }))
 
 app.get('/api/v1/produck/status',(_,res)=>res.json({
@@ -234,7 +266,7 @@ app.post('/api/v1/documents/index',async(req,res)=>{
  if(activeExtractionJobs>=MAX_EXTRACTION_JOBS)return res.status(429).json({error:'Extraction concurrency limit reached. Retry shortly.',code:'BUSY'})
  activeExtractionJobs++
  try{
-  const body=z.object({sessionId:z.uuidv4().optional(),replace:z.boolean().default(true),documents:z.array(docItemSchema).min(1).max(12)}).parse(req.body||{})
+  const body=indexSchema.parse(req.body||{})
   body.sessionId??=crypto.randomUUID()
   const docs=await indexDocuments(body.documents,{sessionId:body.sessionId,replace:body.replace})
   res.json({sessionId:body.sessionId,documents:docs})

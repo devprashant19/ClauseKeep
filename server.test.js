@@ -102,6 +102,11 @@ test('health, schema, benchmark, security headers, and error codes',async t=>{
  const openapi=await (await fetch(base+'/api/v1/openapi.json')).json()
  assert.equal(openapi.openapi,'3.1.0')
  assert.ok(openapi.paths['/api/v1/investigate'])
+ for(const item of Object.values(openapi.paths)){
+  assert.ok((item.post||item.get).responses['200'])
+  if(item.post)assert.ok(item.post.requestBody.content['application/json'].schema.properties)
+ }
+ assert.equal(openapi.paths['/api/v1/documents/index'].post.requestBody.content['application/json'].schema.properties.documents.maxItems,12)
 
  const ev512=await (await fetch(base+'/api/v1/evaluation?budget=512')).json()
  assert.ok(ev512.totalCases>=100)
