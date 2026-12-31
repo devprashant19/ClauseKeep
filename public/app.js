@@ -199,6 +199,7 @@ async function run(){
  if(!$('studioView').hidden&&!activeByoe)syncUrl(a)
  $('shareBtn').disabled=Boolean(activeByoe)
  controller?.abort()
+ lastResult=null
  const c=controller=new AbortController()
  $('events').innerHTML=$('results').innerHTML=$('elapsed').textContent=''
  $('message').textContent=mode==='produck'&&!activeByoe?'Running Produck MCP search() + execute()…':'Retrieving evidence…'
@@ -582,7 +583,7 @@ $('evalSplit').onchange=lab
 $('download').onclick=()=>{
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
- link.download='clausekeep-'+report.budget+'.json'
+ link.download='clausekeep-'+report.evaluation.split+'-'+report.evaluation.budget+'.json'
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 
@@ -673,12 +674,15 @@ bindCopy('copyMcp','sampleMcp','Copy MCP request')
 
 async function downloadAudit(payload,fmt='markdown'){
  if(!payload)return
+ try{
  const resp=await fetch('/api/v1/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:payload,format:fmt})})
+ if(!resp.ok)throw Error()
  const blob=await resp.blob()
  const link=document.createElement('a')
  link.href=URL.createObjectURL(blob)
  link.download=fmt==='json'?'clausekeep-audit.json':'clausekeep-audit.md'
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+ }catch{window.alert('Audit export failed. Check your connection or retry in a minute.')}
 }
 
 $('studioExportMd').onclick=()=>{
@@ -758,7 +762,10 @@ $('chRestoreBtn').onclick=()=>{chExcludedIds=[];runChallenge()}
 $('chExportMd').onclick=()=>downloadAudit(lastChallenge,'markdown')
 $('chExportJson').onclick=()=>downloadAudit(lastChallenge,'json')
 
+let challengeRunId=0
 async function runChallenge(){
+ const id=++challengeRunId
+ lastChallenge=null
  const fmt=$('chFormat').value
  const payload={
   query:$('chQuery').value.trim()||'Starter monthly price',
@@ -773,6 +780,7 @@ async function runChallenge(){
  try{
   const resp=await fetch('/api/v1/challenge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
   const d=await resp.json()
+  if(id!==challengeRunId)return
   if(!resp.ok)throw Error(d.error||'Challenge evaluation failed')
   lastChallenge=d
   $('chRestoreBtn').hidden=!chExcludedIds.length
@@ -829,6 +837,7 @@ async function runChallenge(){
    runChallenge()
   })
  }catch(e){
+  if(id!==challengeRunId)return
   $('chSteps').innerHTML=''
   $('chOut').innerHTML=`<article><p>${esc(e.message)}</p></article>`
  }
