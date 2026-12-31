@@ -228,3 +228,10 @@ test('feature availability and required add-on totals',()=>{
  assert.equal(solve('SSO is a paid add-on.').decision,'NEEDS_EVIDENCE')
  assert.equal(solve('Includes SSO.').decision,'ELIGIBLE')
 })
+
+test('renewal price and mandatory fixed terms govern eligibility',()=>{
+ const solve=text=>evaluateConditionalOffers([{...parseOfferText('Plan',text),missing:[],evidence:[]}],interpretQuery('Find hosting under $20 monthly without annual commitment'))[0]
+ assert.equal(solve('Costs $12/month. Requires a 12-month contract.').decision,'REJECTED')
+ assert.equal(solve('Costs $12/month. Does not require a 12-month contract.').decision,'ELIGIBLE')
+ assert.equal(solve('Costs $12/month. Renewal price is $45/month after 30 days.').price,45)
+})

@@ -474,6 +474,7 @@ export function parseOfferText(name,text){
  let currency=normalizeCurrency(monthlyExplicit?.[1]||monthlyExplicit?.[3]||annualExplicit?.[1]||annualExplicit?.[3]||headline?.[1]||headline?.[3]||headline?.[2])
  if(headline&&/^\d/.test(headline[1]))currency=normalizeCurrency(headline[2])
  const listedPrice=headline?Number(/^\d/.test(headline[1])?headline[1]:headline[2]):(freeMatch?0:null)
+ const locked=/\b(?:requires?|minimum|mandatory|subject to)\s+(?:a\s+)?(?:12[- ]months?|one[- ]year|year[- ]long|annual)\s+(?:contract|term|commitment|agreement)|\b12[- ]month\s+(?:contract|commitment)\s+required/i.test(text.replace(/\b(?:does not|doesn't|without|no)\s+require\b/gi,''))
  const annualOnly=/(?:billed\s+)?annually\s+only|annual\s+only|requires?\s+annual|annual\s+commitment\s+required|no\s+month[- ]to[- ]month/i.test(text)&&monthlyPrice===null
  if(monthlyPrice===null&&!annualOnly&&listedPrice!==null)monthlyPrice=listedPrice
  if(annualPrice===null&&annualOnly&&listedPrice!==null)annualPrice=listedPrice
@@ -484,7 +485,7 @@ export function parseOfferText(name,text){
  const capacity=text.match(/\b(?:includes?|supports?|up to|maximum(?: of)?|limited to|for)\s+(\d+)\s+(?:seats?|users?|members?|licenses?)\b/i)||text.match(/\b(\d+)\s+(?:seats?|users?|members?|licenses?)\s+included\b/i)
  const unlimited=/\bunlimited\s+(?:seats|users|members|licenses)\b/i.test(text)
  const introM=text.match(new RegExp(`(?:introductory|promo(?:tional)?|first\\s+\\d+\\s+months?)[^\\d$€£₹]*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)`,'i'))
- const renewM=text.match(new RegExp(`(?:renews\\s+at|then)\\s*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)`,'i'))
+ const renewM=text.match(new RegExp(`(?:renews\\s+at|renewal\\s+(?:price|rate)(?:\\s+is)?|then)\\s*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)`,'i'))
  const hiddenFeeM=text.match(new RegExp(`(${curPat})?\\s*(\\d+(?:\\.\\d+)?)?\\s*(?:setup|onboarding|activation)\\s+fee`,'i'))
  const refundM=text.match(/\b(\d+)[- ]day\s+(?:money[- ]back|refund)/i)
  const noRefund=text.split(/[.;\n]/).some(clause=>/\bno\s+refunds?\b|non[- ]refundable/i.test(clause)&&!/(?:add[- ]ons?|accessories)\b/i.test(clause))
@@ -514,7 +515,7 @@ export function parseOfferText(name,text){
   coverageYears:Number(text.match(/\b(\d+)[- ]years?\s+(?:limited\s+)?(?:coverage|warranty)/i)?.[1])||null,
   refundDays:noRefund?0:(refundM?Number(refundM[1]):null),
   uptimePct:uptimeM?Number(uptimeM[1]):null,
-  annualRequired:annualOnly,
+  annualRequired:annualOnly||locked,
   hasMonthlyOption:monthlyPrice!==null&&!annualOnly,
   exceptions:extractExceptions(text),
   features
@@ -532,7 +533,10 @@ export function extractOfferCandidates(nodes,excludedIds=[]){
    byHeading.set(n.id,{name:n.text.replace(/\s+plan$/i,'').trim(),startId:n.id,nodes:[n]})
   }
  }
+ const linkedNotes=new Set(nodes.flatMap(n=>n.refs).filter(id=>map.get(id)?.kind==='note'))
  for(const n of nodes){
+  // Referenced footnotes already enter through expand on their owning passage.
+  if(linkedNotes.has(n.id))continue
   if(['passage','note'].includes(n.kind)){
    const parentHeading=[...n.refs].reverse().find(id=>byHeading.has(id))
    if(parentHeading)byHeading.get(parentHeading).nodes.push(n)
@@ -601,7 +605,7 @@ export function evaluateConditionalOffers(candidates,constraints){
  return candidates.map(c=>{
   const billing=constraints.billing||'monthly'
   let price=billing==='annual'?(c.annualPrice??c.listedPrice):(c.monthlyPrice??c.listedPrice)
-  if(billing==='monthly'&&c.renewalPrice!==null&&c.introPrice!==null&&c.monthlyPrice===c.introPrice){
+  if(billing==='monthly'&&c.renewalPrice!=null&&(c.introPrice==null||c.monthlyPrice===c.introPrice)){
    price=c.renewalPrice
   }
   const seatCount=constraints.seats||1
@@ -729,6 +733,7 @@ export function evaluateConditionalOffers(candidates,constraints){
    currency:offerCur,
    price:effectivePrice,
    unitPrice:price,addOnMonthly:fees,
+   annualRequired:c.annualRequired,
    perSeat:c.perSeat,
    minSeats:c.minSeats,
    monthlyPrice:c.monthlyPrice,
