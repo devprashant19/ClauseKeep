@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {evaluate} from './engine.js'
+import {interpretQuery,comparePrice,evalBooleanCondition} from './constraints.js'
 import {assertSafePublicUrl,markdownOrCsvToHtml} from './live.js'
 import {analyzeContradictions,DEFAULT_CONFLICT_SCENARIO} from './contradictions.js'
 
@@ -116,4 +117,72 @@ test('strict boundary comparators, currencies, arbitrary terms, and contractual 
  assert.ok(byName['VaultPromo'].exceptions.some(e=>/Introductory|Renews|annual/i.test(e)))
  assert.equal(byName['VaultUSD'].decision,'NEEDS_EVIDENCE')
  assert.match(byName['VaultUSD'].reason,/USD.*EUR/)
+})
+
+test('Phase 1: numerical ranges, boolean AST, Kleene 3-valued logic, seats, refunds, and invalid queries (44 cases)',()=>{
+ const rangeChecks=[
+  ['under $15',14,true],['under $15',15,false],
+  ['at most $15',15,true],['at most $15',16,false],
+  ['above $10',11,true],['above $10',10,false],
+  ['at least $10',10,true],['at least $10',9,false],
+  ['between $10 and $30',10,true],['between $10 and $30',30,true],['between $10 and $30',9,false],['between $10 and $30',31,false],
+  ['above $7 but below $15',7,false],['above $7 but below $15',8,true],['above $7 but below $15',14,true],['above $7 but below $15',15,false],
+  ['exactly $20',20,true],['exactly $20',21,false],
+  ['$20 ± 10%',18,true],['$20 ± 10%',22,true],['$20 ± 10%',17.5,false],['$20 ± 10%',22.5,false],
+  ['$50 +/- $5',45,true],['$50 +/- $5',55,true],['$50 +/- $5',44,false],['$50 +/- $5',56,false]
+ ]
+ for(const [expr,price,expected] of rangeChecks){
+  const c=interpretQuery('Find hosting '+expr)
+  assert.equal(comparePrice(price,c.maxPrice,c.priceOperator,c.priceBounds),expected,`${expr} @ ${price}`)
+ }
+
+ // Boolean AST structured output & OR + NOT evaluation
+ const boolQ=interpretQuery('Find hosting under $20 with either SSO or MFA, without an annual commitment')
+ assert.deepEqual(boolQ.structured.price,{lt:20,currency:'USD'})
+ assert.deepEqual(boolQ.structured.required,{anyOf:['sso','2fa']})
+ assert.ok(boolQ.structured.excluded.includes('annual_commitment'))
+
+ // Kleene 3-valued logic: missing evidence (null) must NOT coerce to false inside OR if true arm exists, nor false inside AND
+ assert.equal(evalBooleanCondition({anyOf:['sso','2fa']},k=>k==='sso'?true:null),true)
+ assert.equal(evalBooleanCondition({anyOf:['sso','2fa']},()=>null),null)
+ assert.equal(evalBooleanCondition({allOf:['sso',{not:'annual'}]},k=>k==='sso'?null:false),null)
+ assert.equal(evalBooleanCondition({allOf:['sso','2fa']},k=>k==='sso'?false:null),false)
+
+ // Hosting document testing Boolean OR, per-seat, refund days, intro/renewal, setup fee, missing evidence
+ const richHtml=`<main>
+  <section><h2>AlphaHost</h2><p>Costs $15/month with monthly billing, 2FA included, 30-day refund, 99.95% uptime.</p></section>
+  <section><h2>BetaPromo</h2><p>Introductory $8/month, then renews at $25/month with monthly billing, SSO, and 30-day refund.</p></section>
+  <section><h2>GammaSeat</h2><p>Costs $5/seat/month (minimum 4 seats) with monthly billing, SSO, 30-day refund, and $49 setup fee.</p></section>
+  <section><h2>DeltaPartial</h2><p>Costs $16/month with monthly billing and 30-day refund.</p></section>
+ </main>`
+ const rBool=evaluate({query:'Find hosting under $20 monthly with either SSO or MFA and 30-day refund without setup fee',budget:1024},{html:richHtml,url:'byoe:rich'})
+ assert.equal(rBool.status,'MATCH')
+ const mBool=Object.fromEntries(rBool.trace.matrix.map(x=>[x.name,x]))
+ assert.equal(mBool['AlphaHost'].decision,'ELIGIBLE')
+ assert.equal(mBool['BetaPromo'].decision,'OVER_BUDGET') // uses renewal $25 > $20!
+ assert.equal(mBool['GammaSeat'].decision,'REJECTED') // setup fee + $20/4 seats
+ assert.equal(mBool['DeltaPartial'].decision,'NEEDS_EVIDENCE') // missing SSO/2FA never treated as false rejection!
+
+ // Northstar multi-plan range tests ("above $7 but below $15", "between $10 and $20")
+ const nBetween=evaluate({query:'Which plans cost between $10 and $20 monthly?',budget:512})
+ assert.equal(nBetween.status,'MATCH')
+ assert.match(nBetween.reason,/Starter \$15/)
+ assert.match(nBetween.reason,/Creator \$19/)
+ assert.ok(!/Studio \$24/.test(nBetween.reason))
+
+ const nStrictRange=evaluate({query:'Which plans cost above $7 but below $15 monthly?',budget:512})
+ assert.equal(nStrictRange.status,'MATCH')
+ assert.match(nStrictRange.reason,/Launch \$11/)
+ assert.ok(!/Solo \$7/.test(nStrictRange.reason))
+ assert.ok(!/Starter \$15/.test(nStrictRange.reason))
+
+ // Contradictory queries -> INVALID_QUERY; Ambiguous -> AMBIGUOUS
+ const inv1=evaluate({query:'Find hosting above $30 and under $20 monthly'})
+ assert.equal(inv1.status,'INVALID_QUERY')
+ const inv2=evaluate({query:'Find hosting with SSO and without SSO'})
+ assert.equal(inv2.status,'INVALID_QUERY')
+ const inv3=evaluate({query:'Find hosting that must be annual without annual commitment'})
+ assert.equal(inv3.status,'INVALID_QUERY')
+ const amb=evaluate({query:'Which is better?'})
+ assert.equal(amb.status,'AMBIGUOUS')
 })

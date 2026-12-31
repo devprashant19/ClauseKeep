@@ -157,6 +157,19 @@ export function evaluate(input,doc={}){
  const ranked=rank(nodes,query,{profile})
  const wall=isCustomDoc?isInaccessiblePage(nodes,html):false
 
+ if(constraints.intent==='invalid'||constraints.isAmbiguous){
+  const status=constraints.intent==='invalid'?'INVALID_QUERY':'AMBIGUOUS'
+  const reason=constraints.intent==='invalid'
+   ?constraints.invalidReason
+   :'Query is underspecified; specify a target plan, price threshold, or feature requirement.'
+  const fingerprint=createHash('sha256').update(query).digest('hex').slice(0,16)
+  const trustReport=buildTrustReport({evidence:[],missing:[],conflicts:[],safetyWarnings:[],sources:[{site:source,url:source,ok:true}],fetched:doc.fetched,constraints,status})
+  return {
+   status,decisionState:status,reason,price:null,rate:null,minimum:0,budget,source,fingerprint,packet:null,
+   trace:{evidence:[],missing:[],conflicts:[],safetyWarnings:[],candidates:[],baseline:'',passages:nodes.length,fullTokens:tokens(nodes.map(n=>n.text).join('\n')),fetched:doc.fetched,constraints,matrix:null,lineage:{edges:[],spans:[]},sourceSpans:[],trustReport,contradictions:null,simulator:null}
+  }
+ }
+
  // 1. Universal Multi-Offer / Comparison / Filter Path (works on Northstar AND arbitrary unseen docs!)
  const skipOfferPath=constraints.intent==='version_check'||/docs\.github\.com|developers\.cloudflare\.com/i.test(source)
  const offers=wall||skipOfferPath?[]:extractOfferCandidates(nodes,excludedNodeIds)
@@ -216,13 +229,15 @@ export function evaluate(input,doc={}){
     reason='Comparison ('+effectiveBilling+'): '+summary+'.'
    }else{
     const eligible=matrix.filter(m=>m.decision==='ELIGIBLE')
-    status=eligible.length?'MATCH':'UNSUPPORTED'
+    const allNeedEvidence=matrix.length>0&&matrix.every(m=>m.decision==='NEEDS_EVIDENCE')
+    status=eligible.length?'MATCH':(allNeedEvidence?'INSUFFICIENT_EVIDENCE':'UNSUPPORTED')
     reason=eligible.length
      ?`${eligible.length} of ${matrix.length} offers qualify (${eligible.map(e=>`${e.name} ${formatMoney(e.price,e.currency)}/mo`).join(', ')}).`
      :`0 of ${matrix.length} offers satisfy all constraints (closest: ${byNearest.map(m=>`${m.name}: ${m.reason}`).slice(0,3).join('; ')}).`
    }
+   const decisionState=status==='MATCH'?'ELIGIBLE':status==='INSUFFICIENT_EVIDENCE'?'NEEDS_EVIDENCE':status==='UNSUPPORTED'&&(matrix.every(m=>m.decision==='OVER_BUDGET'))?'OVER_BUDGET':status
    const trustReport=buildTrustReport({evidence,missing,conflicts:[],safetyWarnings,sources:[{site:source,url:source,ok:true}],fetched:doc.fetched,constraints,status})
-   const result={status,reason,price:null,rate:null,minimum,budget,source,fingerprint,
+   const result={status,decisionState,reason,price:null,rate:null,minimum,budget,source,fingerprint,
     packet:!missing.length&&minimum<=budget?packet:null}
    return {
     ...result,
@@ -364,9 +379,9 @@ export function evaluate(input,doc={}){
    if(value){
     price=Number(value[1])
     const op=constraints.priceOperator||'lte'
-    const passes=comparePrice(price,effectiveLimit,op)
+    const passes=comparePrice(price,effectiveLimit,op,constraints.priceBounds)
     status=passes?'MATCH':'EXCEEDS_LIMIT'
-    reason='$'+price+'/mo '+(effectiveBilling==='monthly'?'with monthly billing':'billed annually ($'+price*12+' upfront)')+' '+(passes?(op==='lt'?'is strictly under':'is within'):(op==='lt'?'is not strictly under':'is above'))+' your $'+effectiveLimit+'/mo limit.'
+    reason='$'+price+'/mo '+(effectiveBilling==='monthly'?'with monthly billing':'billed annually ($'+price*12+' upfront)')+' '+(passes?(op==='lt'?'is strictly under':op==='between'?'is within range of':'is within'):(op==='lt'?'is not strictly under':op==='between'?'is outside range of':'is above'))+' $'+effectiveLimit+'/mo.'
    }
   }
  }else if(top){
@@ -380,7 +395,8 @@ export function evaluate(input,doc={}){
   fetched:doc.fetched,constraints,status
  })
 
- const result={status,reason,price,rate,minimum,budget,source,fingerprint,
+ const decisionState=status==='MATCH'?'ELIGIBLE':status==='EXCEEDS_LIMIT'?'OVER_BUDGET':status==='INSUFFICIENT_EVIDENCE'?'NEEDS_EVIDENCE':status
+ const result={status,decisionState,reason,price,rate,minimum,budget,source,fingerprint,
   packet:top&&minimum<=budget&&!missing.length?packet:null}
  return {
   ...result,
