@@ -154,3 +154,11 @@ test('rejected candidates have audit citations outside the decision packet',asyn
   assert.ok(!r.packet.evidence.some(n=>n.id===id))
  }
 })
+
+test('additional seat prices are charged only above the included quantity',async()=>{
+ for(const [cost,status] of [[3,'MATCH'],[6,'UNSUPPORTED']]){
+  const r=await runFixture([fixtureDoc('Costs $9/month. Includes 1 seat. Additional seats cost $'+cost+' each.')],1024,'Find hosting under $20 monthly for 3 seats')
+  assert.equal(r.matrix[0].price,9+cost*2)
+  assert.equal(r.status,status)
+ }
+})

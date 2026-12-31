@@ -483,6 +483,7 @@ export function parseOfferText(name,text){
  const perSeat=/(?:per\s+(?:seat|user|member)|\/(?:seat|user))/i.test(text)
  const minSeatsM=text.match(/\bmin(?:imum)?\.?\s*(?:(?:purchase|order|commitment|quantity)\s*)?(?:(?:is|of|:)\s*)?(\d+)\s*(?:seats?|users?|licenses?|members?)\b/i)
  const capacity=text.match(/\b(?:includes?|supports?|up to|maximum(?: of)?|limited to|for)\s+(\d+)\s+(?:seats?|users?|members?|licenses?)\b/i)||text.match(/\b(\d+)\s+(?:seats?|users?|members?|licenses?)\s+included\b/i)
+ const extraSeat=currency==='USD'&&capacity&&/includ/i.test(capacity[0])&&!/\b(?:up to|maximum|limited to)\s+(?:of )?\d+\s+(?:seats?|users?)/i.test(text)&&text.match(/\b(?:additional|extra) (?:seats|users) cost \$(\d+(?:\.\d{1,2})?) each(?: per month)?(?=[.;·]|$)/i)
  const unlimited=/\bunlimited\s+(?:seats|users|members|licenses)\b/i.test(text)
  const introM=text.match(new RegExp(`(?:introductory|promo(?:tional)?|first\\s+\\d+\\s+months?)[^\\d$€£₹]*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)`,'i'))
  const renewM=text.match(new RegExp(`(?:renews\\s+at|renewal\\s+(?:price|rate)(?:\\s+is)?|then)\\s*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)`,'i'))
@@ -507,7 +508,7 @@ export function parseOfferText(name,text){
   monthlyPrice,
   annualPrice,
   listedPrice,
-  perSeat,seatCapacity:capacity?Number(capacity[1]):null,unlimited,
+  perSeat,extraSeatPrice:extraSeat?Number(extraSeat[1]):null,seatCapacity:capacity?Number(capacity[1]):null,unlimited,
   minSeats:minSeatsM?Number(minSeatsM[1]):1,
   introPrice:introM?Number(introM[2]):null,
   renewalPrice:renewM?Number(renewM[2]):null,
@@ -616,11 +617,13 @@ export function evaluateConditionalOffers(candidates,constraints){
    const options=group.anyOf.filter(f=>c.features[f]===true)
    if(options.length)fees+=Math.min(...options.map(f=>terms.get(f)?.fee||0))
   }
+  const seatFees=c.extraSeatPrice!=null?Math.max(0,seatCount-c.seatCapacity)*c.extraSeatPrice:0
   const base=price!==null&&c.perSeat?+(price*Math.max(seatCount,c.minSeats||1)).toFixed(2):price
-  const effectivePrice=base===null?null:+(base+fees).toFixed(2)
+  const effectivePrice=base===null?null:+(base+fees+seatFees).toFixed(2)
   const offerCur=c.currency||'USD'
   let decision='ELIGIBLE'
   const reasons=[],remediation=[]
+  if(seatFees)reasons.push('Additional seats cost '+formatMoney(seatFees,offerCur)+'/mo extra')
   if(fees)reasons.push('Required add-ons cost '+formatMoney(fees,offerCur)+'/mo extra')
 
   if(c.missing.length){
@@ -644,7 +647,7 @@ export function evaluateConditionalOffers(candidates,constraints){
    reasons.push(`Minimum ${c.minSeats} seats required (requested ${constraints.seats})`)
   }
   if(decision==='ELIGIBLE'&&constraints.seats){
-   if(c.seatCapacity!=null&&constraints.seats>c.seatCapacity){
+   if(c.extraSeatPrice==null&&c.seatCapacity!=null&&constraints.seats>c.seatCapacity){
     decision='REJECTED'
     reasons.push('Only '+c.seatCapacity+' seats supported')
    }else if(!c.perSeat&&!c.unlimited&&c.seatCapacity==null){
@@ -733,7 +736,7 @@ export function evaluateConditionalOffers(candidates,constraints){
   for(const group of constraints.anyGroups||[])check(group.anyOf.join(' or '),evalBooleanCondition(group,lookupFeature))
   for(const f of constraints.prohibitedTerms||[])check('Exclude '+f,lookupFeature(f)===false)
   if(constraints.annualProhibited)check('Monthly option',!c.annualRequired&&c.monthlyPrice!=null)
-  if(constraints.seats)check('Seats',!(c.minSeats>seatCount)&&(c.seatCapacity!=null?c.seatCapacity>=seatCount:!!(c.perSeat||c.unlimited)))
+  if(constraints.seats)check('Seats',!(c.minSeats>seatCount)&&(c.seatCapacity!=null?c.extraSeatPrice!=null||c.seatCapacity>=seatCount:!!(c.perSeat||c.unlimited)))
   if(constraints.noHiddenFees)check('No setup fee',!c.hasHiddenFee&&/no (?:setup|activation|hidden) fees?/i.test(c.rawText))
   for(const [label,value,min] of [['Coverage',c.coverageYears,constraints.coverageYears],['Refund',c.refundDays,constraints.minRefundDays],['Uptime',c.uptimePct,constraints.minUptimePct]])if(min!=null)check(label,value!=null&&value>=min)
   const optionalMatched=(constraints.optionalFeatures||[]).filter(f=>lookupFeature(f)===true).length
