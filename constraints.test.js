@@ -202,3 +202,9 @@ test('seat capacity and minimum payable cost',()=>{
  assert.equal(check('includes 5 users').decision,'ELIGIBLE')
  assert.equal(check('up to 2 seats').decision,'REJECTED')
 })
+
+test('explicit denial defeats an unknown sibling requirement',()=>{
+ const c=parseOfferText('Host','Costs $8/month. MFA is unavailable.')
+ const [row]=evaluateConditionalOffers([{...c,missing:[],evidence:[]}],interpretQuery('Find hosting with SSO and MFA'))
+ assert.equal(row.decision,'REJECTED')
+})

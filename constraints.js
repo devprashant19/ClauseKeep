@@ -668,7 +668,7 @@ export function evaluateConditionalOffers(candidates,constraints){
   for(const feat of (constraints.requiredAll||constraints.requiredFeatures||[])){
    const has=lookupFeature(feat)
    if(has===false){
-    if(decision==='ELIGIBLE')decision='REJECTED'
+    if(decision==='ELIGIBLE'||(decision==='NEEDS_EVIDENCE'&&!c.missing.length))decision='REJECTED'
     reasons.push('Does not include '+feat)
    }else if(has===null&&decision==='ELIGIBLE'){
     decision='NEEDS_EVIDENCE'
