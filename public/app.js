@@ -601,7 +601,16 @@ $('download').onclick=()=>{
 
 async function loadProduckIntel(){
  $('produckIntelOut').innerHTML='<article>Loading Produck telemetry…</article>'
- const d=await (await fetch('/api/v1/produck/intelligence')).json()
+ let d
+ try{
+  const response=await fetch('/api/v1/produck/intelligence')
+  d=await response.json()
+  if(!response.ok||!d.runtime)throw Error(d.error||'Telemetry unavailable')
+ }catch(e){
+  $('produckIntelOut').innerHTML='<article><p>'+esc(e.message)+'</p><button type="button" id="retryIntel">Retry telemetry</button></article>'
+  $('retryIntel').onclick=loadProduckIntel
+  return
+ }
  const rt=d.runtime,proof=d.verifiedReplayProof,dh=proof?.developmentHarness
  const apis=Object.entries(rt.apiUsage).map(([k,v])=>`<span class="tag">${esc(k)}: ${v}</span>`).join('')||'<span class="sub">No runtime Produck calls yet in this container instance — click Run Live Cold + Replay Check below.</span>'
  const devHtml=`<article>
@@ -644,7 +653,9 @@ async function loadProduckIntel(){
    if(!cold.ok)throw Error((await cold.json()).error||'Cold run failed. Replay skipped.')
    const rep=await fetch('/api/v1/produck/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,ownership:'enterprise',budget:512})})
    if(!rep.ok)throw Error((await rep.json()).error||'Replay unavailable')
-   loadProduckIntel()
+   const run=await rep.json()
+   await loadProduckIntel()
+   if($('liveReplayMsg'))$('liveReplayMsg').textContent=run.replayed?'Replay complete · '+run.result.status+' · '+run.rpcCount+' RPC':'Discovery ran again. No replay savings verified.'
   }catch(e){msg.textContent=e.message}finally{button.disabled=false}
  }
 }
@@ -698,7 +709,7 @@ async function downloadAudit(payload,fmt='markdown'){
 }
 
 $('studioExportMd').onclick=()=>{
- if(!lastResult)return
+ if(!lastResult){$('message').textContent='Run a successful search before exporting evidence.';return}
  const {r,a}=lastResult
  downloadAudit({query:a.query,source:r.source,budget:a.budget,fingerprint:r.fingerprint,clausekeep:{status:r.status,reason:r.reason,tokens:r.minimum,evidence:r.trace.evidence,missing:r.trace.missing,exceptions:r.trace.evidence.filter(n=>n.kind==='note').map(n=>n.text)},trustReport:r.trace.trustReport},'markdown')
 }
