@@ -296,6 +296,7 @@ export function evaluate(input,doc={}){
  const packet={source,evidence},minimum=tokens(packet)
  const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
  const safetyWarnings=detectSafetyWarnings(evidence)
+ let rateLimits=null
  let rate=null,status='INSUFFICIENT_EVIDENCE',reason=wall?'Source page appears empty or gated behind login/JavaScript.':'No matching passage with the required support.',price=null
  let matrix=null
 
@@ -344,12 +345,19 @@ export function evaluate(input,doc={}){
   }
   const rates=top.text.match(/^The rate limit for GITHUB_TOKEN is ([0-9,]+) requests per hour per repository\.\s+For requests to resources that belong to a GitHub Enterprise Cloud account, the limit is ([0-9,]+) requests per hour per repository\.$/i)
   if(rates&&source.startsWith('https://docs.github.com/')&&/github_token/i.test(query)){
+   rateLimits={
+    standard:Number(rates[1].replaceAll(',','')),
+    enterprise:Number(rates[2].replaceAll(',','')),
+    unit:'requests per hour per repository',evidenceId:top.id
+   }
    if(ownership==='unknown'){
-    status='NEEDS_CONTEXT'
-    reason='Do the requested resources belong to a GitHub Enterprise Cloud account?'
+    const specific=/\b(?:my|our|this|these|mine|ours|can I|can we|should I|should we)\b|\b[\w.-]+\/[\w.-]+\b/i.test(query)
+    status=specific?'NEEDS_CONTEXT':'SUPPORTED'
+    reason='GITHUB_TOKEN allows '+rateLimits.standard.toLocaleString('en-US')+' requests per hour per repository by default, or '+rateLimits.enterprise.toLocaleString('en-US')+' for resources owned by a GitHub Enterprise Cloud account.'
+    if(specific)reason+=' Do the requested resources belong to a GitHub Enterprise Cloud account?'
    }else{
     const enterprise=ownership==='enterprise'
-    rate=Number(rates[enterprise?2:1].replaceAll(',',''))
+    rate=enterprise?rateLimits.enterprise:rateLimits.standard
     status='SUPPORTED'
     reason=rate.toLocaleString('en-US')+' requests/hour per repository for '+(enterprise?'Enterprise Cloud resources.':'standard resources.')
    }
@@ -411,7 +419,7 @@ export function evaluate(input,doc={}){
  })
 
  const decisionState=status==='MATCH'?'ELIGIBLE':status==='EXCEEDS_LIMIT'?'OVER_BUDGET':status==='INSUFFICIENT_EVIDENCE'?'NEEDS_EVIDENCE':status
- const result={status,decisionState,reason,price,rate,minimum,budget,source,fingerprint,
+ const result={status,decisionState,reason,price,rate,...(rateLimits?{rateLimits}:{}),minimum,budget,source,fingerprint,
   packet:top&&minimum<=budget&&!missing.length?packet:null}
  return {
   ...result,
