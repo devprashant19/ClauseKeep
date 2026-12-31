@@ -465,7 +465,7 @@ export function parseOfferText(name,text){
  const renewM=text.match(new RegExp(`(?:renews\\s+at|then)\\s*(${curPat})?\\s*(\\d+(?:\\.\\d+)?)`,'i'))
  const hiddenFeeM=text.match(new RegExp(`(${curPat})?\\s*(\\d+(?:\\.\\d+)?)?\\s*(?:setup|onboarding|activation)\\s+fee`,'i'))
  const refundM=text.match(/\b(\d+)[- ]day\s+(?:money[- ]back|refund)/i)
- const noRefund=/\bno\s+refunds?\b|non[- ]refundable/i.test(text)
+ const noRefund=text.split(/[.;\n]/).some(clause=>/\bno\s+refunds?\b|non[- ]refundable/i.test(clause)&&!/(?:add[- ]ons?|accessories)\b/i.test(clause))
  const uptimeM=text.match(/\b(\d{2,3}(?:\.\d+)?)\s*%\s*(?:uptime|sla)/i)
 
  const features={}

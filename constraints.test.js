@@ -208,3 +208,8 @@ test('explicit denial defeats an unknown sibling requirement',()=>{
  const [row]=evaluateConditionalOffers([{...c,missing:[],evidence:[]}],interpretQuery('Find hosting with SSO and MFA'))
  assert.equal(row.decision,'REJECTED')
 })
+
+test('scoped exclusions do not erase base refund terms',()=>{
+ assert.equal(parseOfferText('Standard','30-day refund. Hardware add-ons are non-refundable.').refundDays,30)
+ assert.equal(parseOfferText('Basic','No refunds.').refundDays,0)
+})
