@@ -114,3 +114,15 @@ test('never approve with only a heading in the evidence packet',async()=>{
  assert.equal(accepted.status,'MATCH')
  assert.ok(accepted.packet.evidence.some(n=>n.text.includes('SSO')))
 })
+
+test('cross-document pricing disagreements block the recommendation in either order',async()=>{
+ const docs=[fixtureDoc('Costs $12/month. Includes SSO.'),fixtureDoc('Costs $29/month. Includes SSO.','other')]
+ for(const order of [docs,[...docs].reverse()]){
+  const r=await runFixture(order)
+  assert.equal(r.status,'CONFLICT')
+  assert.ok(r.trustIndicators.conflictingClaims)
+  assert.equal(r.explanations.selectedCandidate,null)
+ }
+ const ambiguous=await runFixture([fixtureDoc('Costs $12/month.','a','Pro'),fixtureDoc('Includes SSO.','b','Pro')])
+ assert.notEqual(ambiguous.status,'MATCH')
+})

@@ -218,7 +218,9 @@ export async function investigateDocuments({
   const docOffers=extractOfferCandidates(doc.nodes,excludedNodeIds)
   for(const off of docOffers){
    const canon=canonicalEntityName(off.name)
-   const key=canon.toLowerCase()
+   const generic=/^(pro|standard|basic|starter|plus|free|enterprise|premium|team)$/i.test(canon)
+   const key=canon.toLowerCase()+(generic?':'+doc.docId:'')
+   if(generic&&[...entityMap.values()].some(g=>g.canon===canon))uncertainMappings.push({canonical:canon,alias:off.name,source:doc.name})
    if(!entityMap.has(key)){
     entityMap.set(key,{canon,aliases:new Set([off.name]),docs:new Set([doc.name]),offers:[off]})
    }else{
@@ -235,10 +237,10 @@ export async function investigateDocuments({
   }
   // Also merge generic doc-level passages mentioning an existing entity's name
   for(const grp of entityMap.values()){
-   const firstWord=grp.canon.split(' ')[0].toLowerCase()
-   if(firstWord.length>=4){
+   const firstWord=grp.canon.toLowerCase()
+   if(firstWord.length>=4&&!/^(standard|basic|starter|plus|free|enterprise|premium|team)$/.test(firstWord)){
     for(const n of doc.nodes){
-     if(['passage','note','cell'].includes(n.kind)&&n.text.toLowerCase().includes(firstWord)){
+     if(['passage','note','cell'].includes(n.kind)&&canonicalEntityName(n.text).toLowerCase().startsWith(firstWord+' ')){
       const r=expand(doc.nodes,n.id,excludedNodeIds)
       const exists=grp.offers.some(o=>o.evidence.some(e=>e.id===n.id))
       if(!exists&&r.bundle.length){
@@ -253,7 +255,8 @@ export async function investigateDocuments({
  }
 
  // Merge per-entity multi-document attributes cleanly
- const mergedOffers=[]
+ const mergedOffers=[],priceConflicts=[]
+ const byDoc=new Map(activeDocs.map(d=>[d.docId,d.name]))
  for(const grp of entityMap.values()){
   const combinedEv=[],seenEv=new Set(),combinedMissing=[],allSources=[...grp.docs]
   for(const o of grp.offers){
@@ -262,6 +265,19 @@ export async function investigateDocuments({
   }
   const combinedText=combinedEv.filter(n=>n.kind!=='heading').map(n=>n.text).join(' · ')
   const mergedParsed=parseOfferText(grp.canon,combinedText)
+  const prices=new Map()
+  for(const offer of grp.offers){
+   if(/expired|outdated/i.test(offer.rawText))continue
+   const amount=constraints.billing==='annual'?offer.annualPrice:offer.monthlyPrice
+   if(amount==null)continue
+   const source=byDoc.get(offer.evidence[0]?.id.split('_')[0])
+   prices.set(formatMoney(amount,offer.currency),source)
+  }
+  if(prices.size>1){
+   const entries=[...prices]
+   priceConflicts.push({from:entries[0][1],to:entries[1][1],type:'DIRECT_CONFLICT',subject:grp.canon,
+    explanation:grp.canon+' has competing '+constraints.billing+' prices: '+entries.map(([amount,file])=>amount+' in '+file).join(', ')})
+  }
   const totalConds=Math.max(1,(constraints.requiredAll?.length||0)+(constraints.anyGroups?.length||0)+(constraints.maxPrice!==null?1:0)+(constraints.annualProhibited?1:0)+(constraints.minRefundDays?1:0))
   const verifiedCount=Object.values(mergedParsed.features||{}).filter(v=>v!==null).length+(mergedParsed.monthlyPrice!==null||mergedParsed.annualPrice!==null?1:0)
   mergedOffers.push({
@@ -302,7 +318,7 @@ export async function investigateDocuments({
  const evMap=new Map(allNodes.map(n=>[n.id,n]))
  const evidence=[],seenIds=new Set(),missing=[]
  for(const row of packFrom){
-  const srcOffer=mergedOffers.find(o=>o.name===row.name)
+  const srcOffer=mergedOffers.find(o=>o.evidence[0]?.id===row.evidenceIds[0])
   for(const m of srcOffer?.missing||[])if(!missing.includes(m))missing.push(m)
   for(const id of row.evidenceIds||[]){
    const n=evMap.get(id)
@@ -319,7 +335,15 @@ export async function investigateDocuments({
 
  const docNameById=new Map()
  for(const doc of activeDocs)for(const n of doc.nodes)docNameById.set(n.id,doc.name)
- const contradictionReport=analyzeContradictions(evidence.map(e=>({source:docNameById.get(e.id)||e.docName||'workspace',text:e.text})))
+ const contradictionReport={claims:[],relations:[],conflicts:[],hasConflict:false}
+ for(const o of mergedOffers){
+  const result=analyzeContradictions(o.evidence.map(e=>({source:docNameById.get(e.id),subject:o.name,text:e.text})))
+  for(const key of ['claims','relations','conflicts'])contradictionReport[key].push(...result[key])
+ }
+ contradictionReport.conflicts.push(...priceConflicts)
+ contradictionReport.relations.push(...priceConflicts)
+ contradictionReport.hasConflict=contradictionReport.conflicts.length>0
+ contradictionReport.summary=contradictionReport.conflicts.map(c=>c.explanation).join(' ')
  step('Checked cross-doc contradictions',`${contradictionReport.conflicts.length} conflict(s)`)
 
  const requiredTokens=tokens({source:'workspace',evidence})
@@ -332,7 +356,10 @@ export async function investigateDocuments({
  let status='UNSUPPORTED',reason=''
  if(contradictionReport.hasConflict){
   status='CONFLICT'
-  reason='Conflicting claims detected across workspace documents.'
+  reason=contradictionReport.summary||'Conflicting claims detected across workspace documents.'
+ }else if(uncertainMappings.length||activeDocs.length!==ws.length){
+  status='INSUFFICIENT_EVIDENCE'
+  reason=uncertainMappings.length?'Ambiguous provider identity. Include the provider in each plan heading.':'At least one document failed extraction. Check the document warnings.'
  }else if(missing.length){
   status='INSUFFICIENT_EVIDENCE'
   reason='Removed or unresolved dependency: '+missing.join(', ')
@@ -362,7 +389,7 @@ export async function investigateDocuments({
  const explanations=buildExplainWhy(sortedMatrix,constraints)
  const graph=buildDependencyGraph(sortedMatrix,evidence,missing,docNameById)
  const lineage=buildLineage(evidence)
- const warnings=activeDocs.flatMap(d=>d.warnings.map(w=>`${d.name}: ${w}`))
+ const warnings=ws.flatMap(d=>d.warnings.map(w=>`${d.name}: ${w}`))
 
  return {
   query,sortBy,budget,status,
