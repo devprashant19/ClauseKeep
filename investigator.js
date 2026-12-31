@@ -307,10 +307,8 @@ export async function investigateDocuments({
   for(const id of row.evidenceIds||[]){
    const n=evMap.get(id)
    if(n&&!seenIds.has(id)){
-    const next=[...evidence,n]
-    if(tokens({source:'workspace',evidence:next})<=budget||evidence.length===0){
-     seenIds.add(id);evidence.push(n)
-    }
+    seenIds.add(id)
+    evidence.push(n)
    }
   }
  }
@@ -324,7 +322,9 @@ export async function investigateDocuments({
  const contradictionReport=analyzeContradictions(evidence.map(e=>({source:docNameById.get(e.id)||e.docName||'workspace',text:e.text})))
  step('Checked cross-doc contradictions',`${contradictionReport.conflicts.length} conflict(s)`)
 
- const packetTokens=tokens({source:'workspace',evidence})
+ const requiredTokens=tokens({source:'workspace',evidence})
+ const fits=requiredTokens<=budget
+ const packetTokens=fits?requiredTokens:0
  const fullDocTokens=tokens({source:'workspace',evidence:allNodes})
  const tokenSavingsPct=fullDocTokens>0?Math.max(0,Math.round((1-packetTokens/fullDocTokens)*100)):0
 
@@ -336,9 +336,9 @@ export async function investigateDocuments({
  }else if(missing.length){
   status='INSUFFICIENT_EVIDENCE'
   reason='Removed or unresolved dependency: '+missing.join(', ')
- }else if(packetTokens>budget){
+ }else if(!fits){
   status='BUDGET_TOO_SMALL'
-  reason=`Increase budget to ${packetTokens} tokens to include required evidence.`
+  reason=`Increase budget to ${requiredTokens} tokens to include required evidence.`
  }else if(!sortedMatrix.length){
   status='INSUFFICIENT_EVIDENCE'
   reason='No structured offers found. Add a plan heading above its price and terms, or inspect individual passages in Evidence Explorer.'
@@ -353,6 +353,12 @@ export async function investigateDocuments({
   reason=`0 of ${sortedMatrix.length} candidates qualify (${sortedMatrix.slice(0,2).map(m=>`${m.name}: ${m.reason}`).join('; ')}).`
  }
 
+ if(status!=='MATCH'){
+  for(const row of chosenRows){
+   row.decision=status==='CONFLICT'?'CONFLICT':'NEEDS_EVIDENCE'
+   row.reason=reason
+  }
+ }
  const explanations=buildExplainWhy(sortedMatrix,constraints)
  const graph=buildDependencyGraph(sortedMatrix,evidence,missing,docNameById)
  const lineage=buildLineage(evidence)
@@ -373,19 +379,20 @@ export async function investigateDocuments({
   dependencyGraph:graph,
   lineage,
   contradictions:contradictionReport,
-  evidence,
+  packet:fits&&!missing.length?{source:'workspace',evidence}:null,
+  evidence:fits?evidence:[],
   missing,
   metrics:{
    documentsIndexed:activeDocs.length,
    passagesIndexed:allNodes.length,
-   packetTokens,
+   packetTokens,requiredTokens,
    fullDocTokens,
-   tokenSavingsPct,
+   tokenSavingsPct:status==='MATCH'?tokenSavingsPct:null,
    latencyMs:Math.round(performance.now()-t0)
   },
   trustIndicators:{
-   requiredConditionsVerified:chosenRows.length?`${chosenRows[0].verifiedCount}/${chosenRows[0].totalConditions}`:`0/${sortedMatrix[0]?.totalConditions||1}`,
-   referencesResolved:`${evidence.length}/${evidence.length+missing.length}`,
+   requiredConditionsVerified:status==='MATCH'&&chosenRows.length?`${chosenRows[0].verifiedCount}/${chosenRows[0].totalConditions}`:`0/${sortedMatrix[0]?.totalConditions||1}`,
+   referencesResolved:`${fits?evidence.length:0}/${evidence.length+missing.length}`,
    missingEvidence:missing.length?missing:(anyMissing?sortedMatrix.filter(m=>m.decision==='NEEDS_EVIDENCE').map(m=>`${m.name}: ${m.reason}`):[]),
    conflictingClaims:contradictionReport.conflicts.length,
    sourceFreshness:activeDocs.map(d=>`${d.name} (${d.fetched.slice(0,19)}Z)`).join(', '),

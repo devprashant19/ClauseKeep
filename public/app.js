@@ -924,7 +924,7 @@ function renderInvestigation(d){
    ['Documents indexed',m.documentsIndexed??d.documents.length],
    ['Passages indexed',m.passagesIndexed??'—'],
    ['Packet / Full tokens',(m.packetTokens??'—')+' / '+(m.fullDocTokens??'—')],
-   ['Token savings',(m.tokenSavingsPct??'—')+'%'],
+   ['Token savings',m.tokenSavingsPct==null?'—':m.tokenSavingsPct+'%'],
    ['Resolved aliases',d.entityResolution?.entities?.length??0],
    ['Latency',(m.latencyMs??'—')+' ms']
   ])}</article>

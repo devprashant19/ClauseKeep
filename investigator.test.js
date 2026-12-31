@@ -100,3 +100,17 @@ test('unstructured input cannot prove that all offers fail',async()=>{
  assert.equal(r.status,'INSUFFICIENT_EVIDENCE')
  assert.doesNotMatch(r.reason,/0 of 0/)
 })
+
+const fixtureDoc=(text,id='one',provider='PineHost')=>({name:id+'.html',format:'html',content:'<main><section><h2>'+provider+'</h2><p>'+text+'</p></section></main>'})
+const runFixture=(documents,budget=1024,query='Find hosting under $20 monthly with SSO')=>investigateDocuments({query,documents,budget,sessionId:crypto.randomUUID()})
+test('never approve with only a heading in the evidence packet',async()=>{
+ const docs=[fixtureDoc('Costs $12/month. '+ 'Hosting details. '.repeat(100)+'Includes SSO.')]
+ const rejected=await runFixture(docs,256)
+ assert.equal(rejected.status,'BUDGET_TOO_SMALL')
+ assert.equal(rejected.packet,null)
+ assert.equal(rejected.explanations.selectedCandidate,null)
+ assert.equal(rejected.metrics.tokenSavingsPct,null)
+ const accepted=await runFixture(docs,rejected.metrics.requiredTokens)
+ assert.equal(accepted.status,'MATCH')
+ assert.ok(accepted.packet.evidence.some(n=>n.text.includes('SSO')))
+})
