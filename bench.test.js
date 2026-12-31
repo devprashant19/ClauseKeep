@@ -14,7 +14,7 @@ test('all controlled cases at 512, holdout suite, and equal-budget baseline',()=
  const res256=benchmark(256)
  assert.equal(res256.correct,30)
  assert.equal(res256.holdout.passed,res256.holdout.total)
- assert.deepEqual(res256.diverseSuite.items.filter(i=>!i.passed).map(i=>i.id),['multi-plan-compare'])
+ assert.deepEqual(res256.diverseSuite.items.filter(i=>!i.passed).map(i=>i.id),[])
  assert.equal(res512.diverseSuite.passed,res512.diverseSuite.total)
  for(const i of [...res256.diverseSuite.items,...res256.blindSuite.items])if(i.tokens)assert.equal(i.budget,256)
  assert.equal(res256.blindSuite.passed,res256.blindSuite.total)
@@ -50,6 +50,7 @@ test('Phase 2: independent 104-case evaluation across 10 domains and 6 exact bud
  // Budget integrity: 64-token budget refuses honestly instead of silently escalating budget
  const r64=runIndependentEvaluation(64)
  assert.equal(r64.budget,64)
+ assert.ok(r64.strategies.clauseKeep.decisionAccuracy>=65)
  assert.ok(r64.strategies.clauseKeep.insufficientBudgetCount>0)
  assert.equal(r64.strategies.clauseKeep.falseApprovalRate,0)
 

@@ -1,5 +1,5 @@
 import {buildEvaluationDataset} from './annotations/dataset.js'
-import {evaluate,tokens,catalog} from '../engine.js'
+import {evaluate,tokens,readEvidence,catalog} from '../engine.js'
 import {parse,rank} from '../indexer.js'
 import {fixedWindow,evaluateWindowAgent} from '../bench.js'
 
@@ -105,7 +105,7 @@ export function runIndependentEvaluation(budget=512,{split='all'}={}){
   const tCk=performance.now()
   const ck=evaluate({query:c.query,budget},c.doc.html?c.doc:undefined)
   const ckMs=+(performance.now()-tCk).toFixed(2)
-  const ckEv=ck.packet?.evidence||[]
+  const ckEv=readEvidence(ck.packet)
   const ckEvScores=scoreEvidence(ckEv,c)
   const ckRow={
    id:c.id,domain:c.domain,split:c.split,query:c.query,

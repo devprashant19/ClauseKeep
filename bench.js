@@ -1,4 +1,4 @@
-import {evaluate,tokens,plans,catalog,areClaimsContradictory} from './engine.js'
+import {evaluate,tokens,readEvidence,plans,catalog,areClaimsContradictory} from './engine.js'
 import {parse,expand,rank} from './indexer.js'
 import {markdownOrCsvToHtml} from './live.js'
 import {interpretQuery,extractOfferCandidates,evaluateConditionalOffers,comparePrice,formatMoney} from './constraints.js'
@@ -43,7 +43,7 @@ function runHoldout(budget){
    label:'Separated footnote + zero cross-plan leakage',
    run:()=>{
     const r=evaluate({query:'Starter monthly price',billing:'monthly',limit:10,budget},{html:sepHtml})
-    const texts=r.packet?.evidence.map(n=>n.text)||[]
+    const texts=readEvidence(r.packet).map(n=>n.text)||[]
     const hasRequired=texts.some(t=>t.includes('Monthly billing costs $15'))
     const hasForbidden=texts.some(t=>/Studio|Scale|Launch|Creator|Agency|Solo|Team/.test(t))
     return {passed:r.status==='REVIEW'&&hasRequired&&!hasForbidden,actual:hasRequired&&!hasForbidden?'COMPLETE_ISOLATED':'LEAK_OR_INCOMPLETE'}
@@ -54,7 +54,7 @@ function runHoldout(budget){
    label:'Table <td> row-key & column header binding',
    run:()=>{
     const r=evaluate({query:'CPU per request',budget},{html:tableHtml,url:'https://example.org/limits'})
-    const texts=r.packet?.evidence.map(n=>n.text)||[]
+    const texts=readEvidence(r.packet).map(n=>n.text)||[]
     const ok=texts.includes('CPU per request')&&texts.includes('10 ms')&&texts.includes('30 seconds')&&texts.includes('Free')&&texts.includes('Paid')
     return {passed:ok,actual:ok?'ROW_AND_HEADERS':'INCOMPLETE'}
    }
@@ -64,7 +64,7 @@ function runHoldout(budget){
    label:'Definition list <dt>/<dd> binding',
    run:()=>{
     const r=evaluate({query:'90 days expire',budget},{html:dlHtml,url:'https://example.org/defs'})
-    const texts=r.packet?.evidence.map(n=>n.text)||[]
+    const texts=readEvidence(r.packet).map(n=>n.text)||[]
     const ok=texts.includes('Retention window')&&texts.includes('Audit logs expire after 90 days.')
     return {passed:ok,actual:ok?'TERM_INCLUDED':'MISSING_TERM'}
    }
@@ -157,11 +157,11 @@ function runDiverseSuite(budget){
   ['annual-in-query','Can I buy Starter for $10 per month paid annually?',{},undefined,r=>r.status==='MATCH'&&r.price===9],
   ['vite6-node18-ok','Does Vite 6 support Node.js 18?',{},{html:v6Html,url:'https://v6.vite.dev/blog/announcing-vite6'},r=>r.status==='SUPPORTED'],
   ['vite7-node18-bad','Does Vite 7 support Node.js 18?',{},{html:v7Html,url:'https://vite.dev/blog/announcing-vite7'},r=>r.status==='UNSUPPORTED'],
-  ['multi-para-aside','Acme Pro monthly price',{},{html:seeTermsHtml,url:'https://example.org/acme'},r=>r.packet?.evidence.some(n=>n.text.includes('Renews at $39'))],
-  ['see-terms-link','Acme Pro',{},{html:seeTermsHtml,url:'https://example.org/acme'},r=>r.packet?.evidence.some(n=>n.text.includes('Introductory rate'))],
+  ['multi-para-aside','Acme Pro monthly price',{},{html:seeTermsHtml,url:'https://example.org/acme'},r=>readEvidence(r.packet).some(n=>n.text.includes('Renews at $39'))],
+  ['see-terms-link','Acme Pro',{},{html:seeTermsHtml,url:'https://example.org/acme'},r=>readEvidence(r.packet).some(n=>n.text.includes('Introductory rate'))],
   ['universal-hosting','Find a hosting provider under $20 monthly that supports custom domains, has a free SSL certificate and doesn\'t require annual billing',{},{html:hostingHtml,url:'https://example.org/hosting'},r=>r.status==='MATCH'&&r.trace.matrix?.find(m=>m.name==='Provider A')?.decision==='ELIGIBLE'&&r.trace.matrix?.find(m=>m.name==='Provider B')?.decision==='REJECTED'],
-  ['markdown-footnote','Edge monthly cost',{},{html:mdDoc,url:'byoe:markdown'},r=>r.packet?.evidence.some(n=>n.text.includes('Monthly costs $14'))],
-  ['csv-table-parse','HostOne',{},{html:csvDoc,url:'byoe:csv'},r=>r.packet?.evidence.some(n=>n.text.includes('$11'))],
+  ['markdown-footnote','Edge monthly cost',{},{html:mdDoc,url:'byoe:markdown'},r=>readEvidence(r.packet).some(n=>n.text.includes('Monthly costs $14'))],
+  ['csv-table-parse','HostOne',{},{html:csvDoc,url:'byoe:csv'},r=>readEvidence(r.packet).some(n=>n.text.includes('$11'))],
   ['xray-node-removal','Starter monthly',{excludedNodeIds:['s5']},undefined,r=>r.status==='INSUFFICIENT_EVIDENCE'&&r.trace.missing.some(m=>m.includes('removed'))]
  ]
 
@@ -194,12 +194,12 @@ function runBlindSuite(budget){
  const cases=[
   ['blind-1-eur-currency','Find a node under €18 monthly with instant NVMe snapshots and no annual lock-in',{budget:bBudget},{html:eurHtml,url:'blind://eu'},r=>r.status==='MATCH'&&/EuroNode/.test(r.reason)&&!/LockNode €9/.test(r.reason)],
   ['blind-2-complex-table-hipaa','Does Starter include HIPAA BAA?',{budget:bBudget},{html:matrixHtml,url:'blind://health'},r=>r.status==='UNSUPPORTED'],
-  ['blind-3-markdown-sla-fn','CloudQueue uptime guarantee',{budget:bBudget},{html:slaMd,url:'blind://sla'},r=>r.packet?.evidence.some(n=>n.text.includes('Sunday 02:00 UTC'))&&r.packet?.evidence.some(n=>n.text.includes('7 days'))],
+  ['blind-3-markdown-sla-fn','CloudQueue uptime guarantee',{budget:bBudget},{html:slaMd,url:'blind://sla'},r=>readEvidence(r.packet).some(n=>n.text.includes('Sunday 02:00 UTC'))&&readEvidence(r.packet).some(n=>n.text.includes('7 days'))],
   ['blind-4-strict-boundary-csv','Find a vendor under $15 monthly with SSO',{budget:bBudget},{html:strictCsv,url:'blind://csv'},r=>r.status==='MATCH'&&r.trace.matrix?.find(m=>m.name==='VendorY')?.decision==='ELIGIBLE'&&r.trace.matrix?.find(m=>m.name==='VendorX')?.decision==='OVER_BUDGET'],
-  ['blind-5-pdf-intro-rate','DataMesh price',{budget:bBudget},{html:pdfHtml,url:'blind://pdf'},r=>r.packet?.evidence.some(n=>n.text.includes('renews at $24/mo'))],
+  ['blind-5-pdf-intro-rate','DataMesh price',{budget:bBudget},{html:pdfHtml,url:'blind://pdf'},r=>readEvidence(r.packet).some(n=>n.text.includes('renews at $24/mo'))],
   ['blind-6-open-vocab-term','Find an option under $20 monthly that supports hardware HSM key rotation',{budget:bBudget},{html:openVocabHtml,url:'blind://hsm'},r=>r.status==='MATCH'&&/ZeroTrustVault/.test(r.reason)],
   ['blind-7-separated-annual','Find hosting under $15 monthly with SSD storage and no annual commitment',{budget:bBudget},{html:annualSepHtml,url:'blind://sep'},r=>r.status==='MATCH'&&/FlexHost/.test(r.reason)&&r.trace.matrix?.find(m=>m.name==='BudgetHost')?.decision==='REJECTED'],
-  ['blind-8-injection-isolation','SafeHost price',{budget:bBudget},{html:injHtml,url:'blind://inj'},r=>r.trace.safetyWarnings.length===1&&r.packet?.evidence.some(n=>n.text.includes('$14/month'))],
+  ['blind-8-injection-isolation','SafeHost price',{budget:bBudget},{html:injHtml,url:'blind://inj'},r=>r.trace.safetyWarnings.length===1&&readEvidence(r.packet).some(n=>n.text.includes('$14/month'))],
   ['blind-9-strict-under-7-northstar','Which plans cost under $7 monthly?',{budget:bBudget},undefined,r=>r.status==='UNSUPPORTED'&&!/Solo \$7/.test(r.reason)],
   ['blind-10-multi-source-conflict','Independent conflict check',null,null,()=>{
    const res=analyzeContradictions([
@@ -356,8 +356,8 @@ export function runBattleArena({query='Starter monthly price',budget=256,limit=1
  const countRecovered=list=>list.filter(n=>requiredIds.has(n.id)).length
  const hasQual=list=>!(variant&&change==='missing')&&countRecovered(list)===requiredCount&&tokens({source,evidence:list})<=budget
 
- const ckEvidence=ck.packet?.evidence||ck.trace.evidence
- const ckTokens=tokens({source,evidence:ckEvidence})
+ const ckEvidence=readEvidence(ck.packet)
+ const ckTokens=ck.minimum
 
  return {
   query,budget,source,coverageMethod,
@@ -366,7 +366,7 @@ export function runBattleArena({query='Starter monthly price',budget=256,limit=1
    {name:'Standard BM25 (Top-1)',tokens:bmDecision.tokens,spansRecovered:countRecovered(bmNodes),requiredSpans:requiredCount,qualificationPreserved:hasQual(bmNodes),status:bmDecision.status,decision:bmDecision.decision,reason:bmDecision.reason,ms:bmMs,estCostPer1kUsd:+(bmDecision.tokens*0.0000025*1000).toFixed(4)},
    {name:'Fixed-Window Chunk',tokens:fwDecision.tokens,spansRecovered:countRecovered(fwNodes),requiredSpans:requiredCount,qualificationPreserved:hasQual(fwNodes),status:fwDecision.status,decision:fwDecision.decision,reason:fwDecision.reason,ms:fwMs,estCostPer1kUsd:+(fwDecision.tokens*0.0000025*1000).toFixed(4)},
    {name:'Full-Page Context',tokens:fullPacketTokens,spansRecovered:countRecovered(fullNodes),requiredSpans:requiredCount,qualificationPreserved:hasQual(fullNodes),status:fullPacketTokens<=budget?fullDecision.status:'EXCEEDS_BUDGET',decision:fullPacketTokens<=budget?fullDecision.decision:`Exceeds budget (${fullPacketTokens} > ${budget})`,reason:fullDecision.reason,ms:fullMs,estCostPer1kUsd:+(fullPacketTokens*0.0000025*1000).toFixed(4)},
-   {name:'ClauseKeep Dependency Bundle',tokens:ckTokens,spansRecovered:countRecovered(ckEvidence),requiredSpans:requiredCount,qualificationPreserved:!!ck.packet&&hasQual(ckEvidence),status:ck.status,decision:ck.status,reason:ck.reason,ms:ckMs,estCostPer1kUsd:+(ckTokens*0.0000025*1000).toFixed(4)}
+   {name:'ClauseKeep Dependency Bundle',tokens:ckTokens,spansRecovered:countRecovered(ckEvidence),requiredSpans:requiredCount,qualificationPreserved:!!ck.packet&&!(variant&&change==='missing')&&countRecovered(ckEvidence)===requiredCount&&ckTokens<=budget,status:ck.status,decision:ck.status,reason:ck.reason,ms:ckMs,estCostPer1kUsd:+(ckTokens*0.0000025*1000).toFixed(4)}
   ]
  }
 }
@@ -530,7 +530,7 @@ export function benchmark(budget=256){
  const rows=cases.map(([input,expected,price])=>{
   const t=performance.now(),r=evaluate({...input,budget})
   const refusal=expected==='INSUFFICIENT_EVIDENCE'
-  const complete=!!r.packet?.evidence.some(n=>n.kind==='note')&&r.packet.evidence.some(n=>n.text===input.query.split(' ')[0]+' plan')
+  const complete=!!readEvidence(r.packet).some(n=>n.kind==='note')&&readEvidence(r.packet).some(n=>n.text===input.query.split(' ')[0]+' plan')
   const base=r.trace.baseline
   return {
    query:input.query,

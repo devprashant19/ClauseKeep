@@ -126,7 +126,7 @@ test('never approve with only a heading in the evidence packet',async()=>{
  assert.equal(rejected.metrics.tokenSavingsPct,null)
  const accepted=await runFixture(docs,rejected.metrics.requiredTokens)
  assert.equal(accepted.status,'MATCH')
- assert.ok(accepted.packet.evidence.some(n=>n.text.includes('SSO')))
+ assert.ok(accepted.packet.evidence.some(n=>(Array.isArray(n)?n[2]:n.text).includes('SSO')))
 })
 
 test('cross-document pricing disagreements block the recommendation in either order',async()=>{

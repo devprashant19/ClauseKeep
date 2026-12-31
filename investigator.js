@@ -3,7 +3,7 @@ import {parse,expand,rank,buildLineage,cloneNodeWithMeta} from './indexer.js'
 import {resolveByoeDoc} from './live.js'
 import {interpretQuery,extractOfferCandidates,evaluateConditionalOffers,parseOfferText,formatMoney} from './constraints.js'
 import {analyzeContradictions} from './contradictions.js'
-import {tokens,detectSafetyWarnings} from './engine.js'
+import {tokens,fitPacket,detectSafetyWarnings} from './engine.js'
 
 const workspaces=new Map()
 const MAX_WORKSPACES=80
@@ -344,7 +344,8 @@ export async function investigateDocuments({
  contradictionReport.summary=contradictionReport.conflicts.map(c=>c.explanation).join(' ')
  step('Checked cross-doc contradictions',`${contradictionReport.conflicts.length} conflict(s)`)
 
- const requiredTokens=tokens({source:'workspace',evidence})
+ const packed=fitPacket('workspace',evidence,budget)
+ const requiredTokens=tokens(packed)
  const fits=requiredTokens<=budget
  const packetTokens=fits?requiredTokens:0
  const fullDocTokens=tokens({source:'workspace',evidence:allNodes})
@@ -406,7 +407,7 @@ export async function investigateDocuments({
   dependencyGraph:graph,
   lineage,
   contradictions:contradictionReport,
-  packet:fits&&!missing.length?{source:'workspace',evidence}:null,
+  packet:fits&&!missing.length?packed:null,
   auditEvidence:auditEvidence.map(n=>({...n,docName:docNameById.get(n.id),pageNumber:n.pageNumber})),
   evidence:fits?evidence:[],
   missing,

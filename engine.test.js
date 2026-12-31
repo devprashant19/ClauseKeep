@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {evaluate,tokens,areClaimsContradictory} from './engine.js'
+import {evaluate,tokens,readEvidence,areClaimsContradictory} from './engine.js'
 
 test('pricing conditions and controlled changes',()=>{
  const q={query:'Starter monthly price'}
@@ -8,7 +8,11 @@ test('pricing conditions and controlled changes',()=>{
   assert.equal(evaluate({...q,...opts}).status,status)
  const {minimum,packet}=evaluate(q)
  assert.equal(tokens(packet),minimum)
- assert.equal(evaluate({...q,budget:minimum-1}).packet,null)
+ const compact=evaluate({...q,budget:minimum-1})
+ assert.ok(compact.minimum<minimum)
+ assert.equal(tokens(compact.packet),compact.minimum)
+ assert.deepEqual(readEvidence(compact.packet),packet.evidence.map(({id,kind,text})=>({id,kind,text})))
+ assert.equal(evaluate({...q,budget:compact.minimum-1}).packet,null)
  assert.equal(evaluate({...q,budget:minimum}).price,15)
 })
 

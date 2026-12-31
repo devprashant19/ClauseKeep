@@ -6,6 +6,15 @@ import {createHash} from 'node:crypto'
 
 const encoder=getEncoding('cl100k_base')
 export const tokens=x=>encoder.encode(typeof x==='string'?x:JSON.stringify(x),[],[]).length
+// Keep exact source text, citation IDs and roles. The trace retains the full graph.
+export function fitPacket(source,evidence,budget){
+ const full={source,evidence}
+ if(tokens(full)<=budget)return full
+ return {source,evidence:evidence.map(({id,kind,text})=>[id,kind,text])}
+}
+export function readEvidence(packet){
+ return (packet?.evidence||[]).map(row=>Array.isArray(row)?{id:row[0],kind:row[1],text:row[2]}:row)
+}
 export const plans=[
  ['Starter',9,15],['Studio',18,24],['Scale',39,55],['Launch',6,11],
  ['Creator',13,19],['Agency',65,80],['Solo',4,7],['Team',29,45]
@@ -214,7 +223,7 @@ export function evaluate(input,doc={}){
      if(tokens({source,evidence:trial})<=budget)appendOffer(extra)
     }
    }
-   const packet={source,evidence},minimum=tokens(packet)
+   const packet=fitPacket(source,evidence,budget),minimum=tokens(packet)
    const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
    const safetyWarnings=detectSafetyWarnings(evidence)
    let status='REVIEW',reason=''
@@ -283,17 +292,17 @@ export function evaluate(input,doc={}){
  }
 
  const conflicts=plan&&constraints.intent!=='feature_check'?nodes.filter(n=>n.text.startsWith(plan[0]+' monthly billing costs')):[]
- if(top&&!plan&&!missing.length&&tokens({source,evidence:bundle})>budget){
+ if(top&&!plan&&!missing.length&&tokens(fitPacket(source,bundle,budget))>budget){
   for(const alt of ranked.slice(1,5)){
    const next=expand(nodes,alt.id,excludedNodeIds)
-   if(!next.missing.length&&tokens({source,evidence:next.bundle})<=budget){
+   if(!next.missing.length&&tokens(fitPacket(source,next.bundle,budget))<=budget){
     top=alt;bundle=next.bundle;missing=next.missing;break
    }
   }
  }
 
  const evidence=[...bundle,...conflicts]
- const packet={source,evidence},minimum=tokens(packet)
+ const packet=fitPacket(source,evidence,budget),minimum=tokens(packet)
  const fingerprint=createHash('sha256').update(JSON.stringify(evidence.map(n=>n.text))).digest('hex').slice(0,16)
  const safetyWarnings=detectSafetyWarnings(evidence)
  let rateLimits=null
