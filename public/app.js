@@ -24,11 +24,15 @@ document.addEventListener('keydown',e=>{
  if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){
   e.preventDefault();showView('investigation');$('invQuery').focus()
  }
- if(e.key==='Escape'&&document.fullscreenElement)$('fullscreenBtn').textContent='⛶ Present'
+ if(e.key==='Escape'){
+  if(document.fullscreenElement)$('fullscreenBtn').textContent='⛶ Present'
+  if(activeFeatureIdx>=0){activeFeatureIdx=-1;clearTourSpotlight();$('tourDock').hidden=true}
+ }
 })
 
 function showView(view){
  document.querySelectorAll('.tour-spotlight').forEach(el=>el.classList.remove('tour-spotlight'))
+ if($('tourBackdrop'))$('tourBackdrop').hidden=true
  for(const v of views){
   const el=$(v+'View')
   if(el)el.hidden=v!==view
@@ -1124,10 +1128,28 @@ const TOUR_FEATURES=[
  }
 ]
 
-let tourCat='all',activeFeatureIdx=-1
+let tourCat='all',activeFeatureIdx=-1,tourSyncTimer=null,tourRo=null
+
+function updateTourBackdrop(){
+ const bd=$('tourBackdrop'),el=document.querySelector('.tour-spotlight')
+ if(!bd||!el||activeFeatureIdx<0){if(bd)bd.hidden=true;return}
+ const r=el.getBoundingClientRect()
+ if(r.width<=0&&r.height<=0){bd.hidden=true;return}
+ const pad=10,vw=window.innerWidth,vh=window.innerHeight
+ const x1=Math.max(0,Math.round(r.left-pad)),y1=Math.max(0,Math.round(r.top-pad))
+ const x2=Math.min(vw,Math.round(r.right+pad)),y2=Math.min(vh,Math.round(r.bottom+pad))
+ bd.hidden=false
+ bd.style.clipPath=`polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x1}px ${y1}px, ${x1}px ${y2}px, ${x2}px ${y2}px, ${x2}px ${y1}px, ${x1}px ${y1}px)`
+}
+window.addEventListener('scroll',updateTourBackdrop,{passive:true})
+window.addEventListener('resize',updateTourBackdrop,{passive:true})
 
 function clearTourSpotlight(){
  document.querySelectorAll('.tour-spotlight').forEach(el=>el.classList.remove('tour-spotlight'))
+ const bd=$('tourBackdrop')
+ if(bd){bd.hidden=true;bd.style.clipPath=''}
+ if(tourSyncTimer){clearInterval(tourSyncTimer);tourSyncTimer=null}
+ if(tourRo){tourRo.disconnect();tourRo=null}
 }
 
 function highlightTourTarget(selector,attempt=0){
@@ -1137,6 +1159,13 @@ function highlightTourTarget(selector,attempt=0){
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   el.classList.add('tour-spotlight')
   el.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'})
+  updateTourBackdrop()
+  if(window.ResizeObserver){tourRo=new ResizeObserver(()=>updateTourBackdrop());tourRo.observe(el)}
+  let ticks=0
+  tourSyncTimer=setInterval(()=>{
+   updateTourBackdrop()
+   if(++ticks>=14){clearInterval(tourSyncTimer);tourSyncTimer=null}
+  },80)
  }else if(attempt<8){
   setTimeout(()=>highlightTourTarget(selector,attempt+1),220)
  }
