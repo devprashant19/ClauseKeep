@@ -4,13 +4,13 @@
 
 [Live Dashboard](https://clausekeep-518372760875.asia-south1.run.app) · [OpenAPI 3.1.0 Spec](https://clausekeep-518372760875.asia-south1.run.app/api/v1/openapi.json) · [104-Case Evaluation](https://clausekeep-518372760875.asia-south1.run.app/api/v1/evaluation?budget=512) · [MCP Endpoint](https://clausekeep-518372760875.asia-south1.run.app/mcp)
 
-## Try ClauseKeep in 60 Seconds
+## [Start the 90-second judge tour](https://clausekeep-518372760875.asia-south1.run.app/?tour=judge)
 
-1. **Multi-Document Agent Investigation (Default View)**: Click **Load 3-Doc SaaS Demo (HTML + MD + PDF)** (`pricing.html` + `refunds.md` + `terms.pdf`) and watch ClauseKeep resolve `CloudBox Pro` ⇄ `CloudBox Professional` aliases, catch BetaHost's annual-only footnote trap, filter out over-budget plans, and explain why rejected candidates failed.
-2. **Interactive Dependency Ablation**: Click **Remove ✕** on any governing clause or SVG node in Investigation or **Evidence X-Ray** (`#xrayView`) to watch ClauseKeep downgrade its own recommendation to `NEEDS_EVIDENCE` when required proof disappears.
-3. **Live Agent Challenge**: Compare **Conventional Retrieval** vs **ClauseKeep** head-to-head on unseen HTML, Markdown tables/footnotes, PDFs, or strict numeric boundaries (`under $7` vs `at most $7`).
-4. **Independent Benchmarks (`64`–`2048` Exact Tokens)**: Inspect precision, recall, F1, false-approval rate, abstention accuracy, and P50/P95 latency across 104 independently labeled cases and 10 domains—with zero silent budget increases.
-5. **7-Scene One-Click Judge Tour**: Click **▶ Judge Tour** in the header for a guided zero-setup walkthrough.
+Would you approve a $9 plan with a $10 monthly cap? The advertised price requires a year upfront. Month-to-month service costs $15. The five-step tour shows how the linked footnote changes the decision, then checks a price revision and the evaluation results. It uses built-in examples and requires no account, key or paid calls.
+
+- Open [Investigation](https://clausekeep-518372760875.asia-south1.run.app) and select a candidate to inspect the exact passages behind the decision. Remove a required clause, then restore it and compare outcomes.
+- Open [Produck Intelligence](https://clausekeep-518372760875.asia-south1.run.app/?view=proof) for the dated registry status, agent-reviewed checks and recorded API timings. The optional live replay button uses credits.
+- Choose **Full Tour Guide** for all 16 features. To reproduce the evaluation, open the [256-token report](https://clausekeep-518372760875.asia-south1.run.app/api/v1/evaluation?budget=256).
 
 ## Architecture
 
@@ -55,7 +55,7 @@ Lineage (REST/MCP)   INVALID_QUERY, AMBIGUOUS)
 - [`contradictions.js`](contradictions.js): Source-precedence claim classifier distinguishing compatible billing periods, outdated promos, unverified external summaries, and direct conflicts.
 - [`engine.js`](engine.js): `cl100k_base` token accounting (`js-tiktoken`), login-wall/empty-shell detection, and prompt-injection isolation (`safetyWarnings`).
 - [`produck.js`](produck.js): Hosted Produck MCP client (`https://agentic.tryproduck.com/mcp`) supporting `search({ code })` + `execute({ code })` across `Tavily`, `Exa`, `Firecrawl`, `Frankfurter`, and `OSV`, plus repeated warm-replay measurement (`runProduckReplay`).
-- [`evaluation/`](evaluation/runner.js): Independently labeled **104-case, 10-domain evaluation harness** across `regression` (54), `challenge` (30), and `holdout` (20) splits.
+- [`evaluation/`](evaluation/runner.js): Independently labeled **104-case, 10-domain evaluation harness** across `regression` (45), `challenge` (31), and `holdout` (28) splits.
 - [`server.js`](server.js): Express 5 REST + NDJSON streaming API, OpenAPI 3.1.0 spec, and stateless Streamable HTTP MCP server (`/mcp`) exposing 6 agent tools.
 
 ## API & MCP Reference
@@ -101,21 +101,32 @@ npm start
 
 Open `http://localhost:8080`. For local Produck MCP calls, set `PRODUCK_API_KEY` or pass `x-produck-key` in request headers.
 
-## Independent Evaluation & Benchmark Verification
+## Evaluation results
+
+The same 104 labeled cases were run at each budget. Decision accuracy measures the final answer. Evidence F1 measures how well the returned passages match the annotated evidence.
+
+| Tokens | Decision accuracy | Evidence F1 | False approvals | Budget refusals |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 65.4% | 58.9% | 0% | 36 |
+| 128 | 95.2% | 78.6% | 0% | 5 |
+| 256 | 100% | 81.0% | 0% | 0 |
+| 512 | 100% | 80.2% | 0% | 0 |
+
+### Reproduction notes
 
 Observed local test & evaluation outputs (`npm test`, `npm audit --omit=dev`, `evaluation/runner.js`):
 
-- **Test suites**: `39 / 39` `node --test` suites passing, **0** runtime vulnerabilities (`npm audit --omit=dev`), `npm run check` passing across all backend and client scripts.
+- **Test suites**: 58 tests passing with `node --test`, **0** runtime vulnerabilities (`npm audit --omit=dev`), `npm run check` passing across all backend and client scripts.
 - **104-Case 10-Domain Independent Evaluation (`evaluation/runner.js`)**:
   - Reproduce results with `GET /api/v1/evaluation?budget=256` and `?budget=512`. MATCH cases require the complete annotated candidate set and payable prices. Status accuracy is reported separately. These are curated fixtures, not a field accuracy estimate.
-  - The controlled suites use the requested budget. At 256 tokens the two-plan comparison requires 322 tokens and returns BUDGET_TOO_SMALL. Custom challenge coverage estimates overlap with the top three source passages and their linked dependencies. It cannot establish that all relevant facts were found.
+  - The controlled suites use the requested budget. The two-plan comparison passes at 256 tokens with compact evidence. Custom challenge coverage estimates overlap with the top three source passages and their linked dependencies. It cannot establish that all relevant facts were found.
 - **Produck MCP Cold vs. Repeated Replay (`produck-verified-replay.json`)**:
   - *Runtime Produck MCP* (`https://agentic.tryproduck.com/mcp`, `n = 3` warm replays after `1` cold run): Cold `10300 ms` (`2` RPCs) -> Warm replay avg `6282 ms` (`5911 / 6974 / 5961 ms`, `1` RPC, **50% fewer RPCs**, **39% latency lift**) across `Tavily`, `Exa`, `Firecrawl`, and `frankfurter` with `SUPPORTED` parity and matching SHA-256 evidence fingerprint.
   - **Development replay** is reported separately in `developmentVerification`. The diagnostic snapshot contains installation checks. Only a saved workflow with recorded `produck check` results can establish development replay. Hosted API timings cannot establish development reuse lift.
 
 ## Known Limitations & FAQ
 
-- **Why is Exception Recall ~76.2% rather than 100% on the 104-case evaluation?** Some non-pricing documents express conditional exceptions across disconnected prose paragraphs without HTML `#anchor` links or explicit Markdown `[^fn]` markers; ClauseKeep recovers explicitly linked/structural exceptions deterministically and abstains cleanly when ambiguity remains rather than guessing.
+- **Why does exception recall reach 81% at 256 tokens?** Some non-pricing documents express conditional exceptions across disconnected prose paragraphs without HTML `#anchor` links or explicit Markdown `[^fn]` markers; ClauseKeep recovers explicitly linked/structural exceptions deterministically and abstains cleanly when ambiguity remains rather than guessing.
 - **Do scanned image-only PDFs work without OCR?** `unpdf` extracts text layers across multi-page Unicode PDFs accurately, and explicitly warns users when a PDF contains 0 extractable text characters (indicating OCR is required) instead of fabricating an approval.
 - **How are Produck API costs & SSRF controlled?** Public URL fetching blocks loopback/private IPv4/IPv6 ranges and redirects (`3xx` rejected). Hosted shared Produck keys on Cloud Run accept only two curated preset queries (`3` attempts/IP/hr, `12` total/hr per instance).
 - **What security hardening is enabled?** Strict Zod validation, Express `8kb` JSON body limit on standard search (with scoped limits on `/investigate` and `/documents/index`), extraction concurrency cap (`MAX_EXTRACTION_JOBS = 8`), `helmet`-equivalent CSP/HSTS/X-Frame headers, same-origin POST enforcement, and non-root `node:22-bookworm-slim` container execution.
