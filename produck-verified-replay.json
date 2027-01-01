@@ -209,5 +209,52 @@
     "automatedPasses": 0,
     "automatedFailures": 0,
     "note": "All four official harness stages return ASK. The verified registry and these agent judgment criteria are separate evidence."
+  },
+  "developmentReuse": {
+    "observedAt": "2027-01-01T08:31:18.380Z",
+    "workflow": "produck-node-release-checks",
+    "runs": [
+      {
+        "mode": "cold",
+        "exitCode": 0,
+        "elapsedSeconds": 47.02,
+        "turns": 1,
+        "toolEvents": 6,
+        "commandAttempts": 4,
+        "failedCommands": 0,
+        "checksPassed": 5,
+        "checksTotal": 5,
+        "usage": {
+          "input_tokens": 59512,
+          "cached_input_tokens": 50849,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 396,
+          "reasoning_output_tokens": 0
+        },
+        "workflowLoaded": false,
+        "workflowGenerated": false
+      },
+      {
+        "mode": "replay",
+        "exitCode": 0,
+        "elapsedSeconds": 100.14,
+        "turns": 1,
+        "toolEvents": 16,
+        "commandAttempts": 5,
+        "failedCommands": 1,
+        "checksPassed": 5,
+        "checksTotal": 5,
+        "usage": {
+          "input_tokens": 291993,
+          "cached_input_tokens": 269684,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1025,
+          "reasoning_output_tokens": 126
+        },
+        "workflowLoaded": true,
+        "workflowGenerated": true
+      }
+    ],
+    "limitations": "Single sequential pair of fresh Codex sessions. Both checked the same deployed revision and ran the same four requested QA commands. Repository documentation and evaluation changes landed during the pair. Wall clock includes approvals, workflow discovery, generation and retries. Harness-reported reuse lift is unavailable; no improvement claimed."
   }
 }

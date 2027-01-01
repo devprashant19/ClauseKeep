@@ -17,11 +17,13 @@ const developmentDiagnostics=verifiedReplayProof?.developmentDiagnostics??null
 const registry=verifiedReplayProof?.developmentRegistry??null
 const developmentCheck=verifiedReplayProof?.developmentCheck??null
 const currentHarness=verifiedReplayProof?.currentHarness??null
+const developmentReuse=verifiedReplayProof?.developmentReuse??null
 if(verifiedReplayProof){
  delete verifiedReplayProof.developmentDiagnostics
  delete verifiedReplayProof.developmentRegistry
  delete verifiedReplayProof.developmentCheck
  delete verifiedReplayProof.currentHarness
+ delete verifiedReplayProof.developmentReuse
 }
 
 const runtimeStats={
@@ -65,7 +67,7 @@ export function getProduckTelemetry(){
    officialCheck:developmentCheck,
    currentHarness,
    registry,
-   reuseLift:null
+   reuseLift:developmentReuse
   }
  }
 }
