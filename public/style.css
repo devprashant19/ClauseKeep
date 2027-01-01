@@ -24,8 +24,8 @@ header{background:#10241f;color:white;border-bottom:1px solid #223d35}
 .bar{min-height:64px;justify-content:space-between;flex-wrap:wrap;padding:8px 0}
 .bar strong{font-size:21px;letter-spacing:-1px}
 .subhead{font-size:12px;color:#9cc7b7}
-.hdr-actions{gap:12px}
-.hdr-actions button,.hdr-actions a{color:#c6dbd3;font-size:13px}
+.hdr-actions{gap:12px;flex-wrap:wrap}
+.hdr-actions button,.hdr-actions a{color:#c6dbd3;font-size:13px;white-space:nowrap}
 .shell{display:grid;grid-template-columns:215px minmax(0,1fr);gap:22px;padding-top:20px;align-items:start}
 .sidebar{position:sticky;top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
 .nav-group{margin-bottom:14px}

@@ -2,9 +2,11 @@
 
 > **ClauseKeep helps AI agents discover the conditions that change a decision, verify them against their sources, and act only when the evidence supports it.**
 
-[Live Dashboard](https://clausekeep-518372760875.asia-south1.run.app) · [OpenAPI 3.1.0 Spec](https://clausekeep-518372760875.asia-south1.run.app/api/v1/openapi.json) · [104-Case Evaluation](https://clausekeep-518372760875.asia-south1.run.app/api/v1/evaluation?budget=512) · [MCP Endpoint](https://clausekeep-518372760875.asia-south1.run.app/mcp)
+[Live Dashboard](https://clausekeep-518372760875.asia-south1.run.app) · [Demo Video](https://youtu.be/1c-Qz8FoP_Q) · [OpenAPI 3.1.0 Spec](https://clausekeep-518372760875.asia-south1.run.app/api/v1/openapi.json) · [104-Case Evaluation](https://clausekeep-518372760875.asia-south1.run.app/api/v1/evaluation?budget=512) · [MCP Endpoint](https://clausekeep-518372760875.asia-south1.run.app/mcp)
 
 ## [Start the 90-second judge tour](https://clausekeep-518372760875.asia-south1.run.app/?tour=judge)
+
+> **Watch the Demo:** [ClauseKeep — Search Engine for Agents (< 3 min Video)](https://youtu.be/1c-Qz8FoP_Q)
 
 Would you approve a $9 plan with a $10 monthly cap? The advertised price requires a year upfront. Month-to-month service costs $15. The five-step tour shows how the linked footnote changes the decision, then checks a price revision and the evaluation results. It uses built-in examples and requires no account, key or paid calls.
 
