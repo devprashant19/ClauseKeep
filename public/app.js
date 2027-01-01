@@ -626,14 +626,14 @@ async function loadProduckIntel(){
   ${metrics([['Registered successes',registry.successfulRuns],['Required successes',2],['Registry status',esc(registry.status)]])}
   <p class="sub">Snapshot from <code>produck journeys</code> · ${esc(registry.observedAt)}</p>
   <p>Produck requires two successful runs without rework on the same variant. Running <code>produck check</code> alone does not register a success.</p></section>`:''}
-  <h3>Recorded QA · agent reviewed</h3>
+  <h3>Recorded release QA · agent reviewed</h3>
   ${check?`<p><strong>${esc(check.workflow)} · v${check.version}</strong> · <a href="https://github.com/devprashant19/ClauseKeep/commit/${esc(check.commit)}" target="_blank" rel="noopener">${esc(check.commit.slice(0,7))}</a> · ${esc(check.observedAt)}</p>
   <p>Both QA phases completed. Produck returned <code>ASK</code> for every criterion. The agent reviewed the command output. Produck recorded no automated verdict.</p>
   ${metrics([['Agent judgments',check.judgments.length],['Automated passes',check.stages.reduce((n,s)=>n+s.passed,0)]])}
-  <details id="harnessEvidence"><summary>Review the four checks and harness totals</summary>
+  <details id="harnessEvidence"><summary>Review all ${check.judgments.length} checks and harness totals</summary>
    <ol>${check.judgments.map(j=>'<li>'+esc(j)+'</li>').join('')}</ol>
    ${check.stages.map(s=>`<p><strong>${esc(s.label)}</strong> <code>${esc(s.flag)}</code> · exit ${s.exitCode}<br>${s.passed} passed · ${s.failed} failed · ASK ${s.ask.map(i=>'check-'+i).join(', ')}</p>`).join('')}
-   <p class="sub">Completion repeats checks 3 and 4. Exit 2 means the harness deferred judgment. No automated pass rate or time savings are available.</p>
+   <p class="sub">Completion repeats the two phase judgments. Exit 2 means the harness deferred judgment. No automated pass rate or time savings are available.</p>
   </details>`:''}
   ${dh?`<h3>Local Produck diagnostics · v${esc(dh.version)}</h3>
    <p class="sub">Snapshot from <code>produck doctor</code> and workflow discovery · ${esc(dh.observedAt)}. These checks measure the installation.</p>

@@ -84,11 +84,11 @@
   ],
   "developmentCheck": {
     "workflow": "produck-node-release-checks",
-    "version": 1,
-    "observedAt": "2026-12-31T18:14:46Z",
-    "commit": "49e559df52ece90dfb66e2a486fefef217f2981c",
+    "version": 3,
+    "observedAt": "2027-01-01T06:48:26Z",
+    "commit": "8e3af1e1deb59e0bf688ba5f9597bbc45e6b15bb",
     "registryStatus": "unverified",
-    "successfulRuns": 0,
+    "successfulRuns": 1,
     "mode": "JUDGMENT_ONLY",
     "stages": [
       {
@@ -96,7 +96,8 @@
         "flag": "--before",
         "ask": [
           1,
-          2
+          2,
+          3
         ],
         "exitCode": 2,
         "passed": 0,
@@ -106,7 +107,7 @@
         "label": "Repository and audit",
         "flag": "--phase phase-1",
         "ask": [
-          3
+          4
         ],
         "exitCode": 2,
         "passed": 0,
@@ -116,7 +117,7 @@
         "label": "Tests and deployment",
         "flag": "--phase phase-2",
         "ask": [
-          4
+          5
         ],
         "exitCode": 2,
         "passed": 0,
@@ -126,8 +127,8 @@
         "label": "Completion",
         "flag": "--done",
         "ask": [
-          3,
-          4
+          4,
+          5
         ],
         "exitCode": 2,
         "passed": 0,
@@ -135,18 +136,19 @@
       }
     ],
     "judgments": [
-      "Repository, Git, Node, npm, dependencies and curl available",
-      "Health and readiness reachable",
-      "Clean main tracking origin/main. Production audit found 0 known vulnerabilities.",
-      "58 tests passed, 0 failed, 0 skipped. Health and readiness returned HTTP 200 with ok = true."
+      "Repository, dependencies, Git, Node, npm and curl available.",
+      "Both deployed health endpoints reachable.",
+      "Cloud Run service accessible and both responses healthy.",
+      "Clean main matches GitHub and image 8e3af1e serving 100% of traffic. Production audit found 0 known vulnerabilities.",
+      "58 tests passed, 0 failed, 0 skipped. Health and readiness returned HTTP 200 with ok = true. Final Git status clean."
     ]
   },
   "developmentDiagnostics": {
-    "observedAt": "2026-12-31T18:15:10Z",
+    "observedAt": "2027-01-01T06:46:51Z",
     "version": "0.2.0-911.1",
     "releaseQA": {
-      "observedAt": "2026-12-31T18:10:41Z",
-      "commit": "ceea5f02f284c37f6b60cfd5fb01a9c0cdb30923",
+      "observedAt": "2027-01-01T06:48:26Z",
+      "commit": "8e3af1e1deb59e0bf688ba5f9597bbc45e6b15bb",
       "testsPassed": 58,
       "testsTotal": 58,
       "knownProductionVulnerabilities": 0,
@@ -170,6 +172,6 @@
     "version": 3,
     "status": "unverified",
     "successfulRuns": 1,
-    "observedAt": "2026-12-31T18:35:25Z"
+    "observedAt": "2027-01-01T06:52:19Z"
   }
 }
