@@ -173,5 +173,41 @@
     "status": "verified",
     "successfulRuns": 2,
     "observedAt": "2027-01-01T07:03:16Z"
+  },
+  "currentHarness": {
+    "observedAt": "2027-01-01T08:30:28.830Z",
+    "workflow": "produck-node-release-checks",
+    "version": 4,
+    "diagnostic": {
+      "passed": 17,
+      "total": 19,
+      "warning": "Historical task errors",
+      "failure": "Historical Codex call_id mapping error"
+    },
+    "stages": [
+      {
+        "label": "Preflight",
+        "exitCode": 2,
+        "agentJudgments": 3
+      },
+      {
+        "label": "Revision and audit",
+        "exitCode": 2,
+        "agentJudgments": 1
+      },
+      {
+        "label": "Tests and deployment",
+        "exitCode": 2,
+        "agentJudgments": 1
+      },
+      {
+        "label": "Completion",
+        "exitCode": 2,
+        "agentJudgments": 2
+      }
+    ],
+    "automatedPasses": 0,
+    "automatedFailures": 0,
+    "note": "All four official harness stages return ASK. The verified registry and these agent judgment criteria are separate evidence."
   }
 }
