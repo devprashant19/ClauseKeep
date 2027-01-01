@@ -626,6 +626,7 @@ async function loadProduckIntel(){
   ${metrics([['Registered successes',registry.successfulRuns],['Required successes',2],['Registry status',esc(registry.status)]])}
   <p class="sub">Snapshot from <code>produck journeys</code> · ${esc(registry.observedAt)}</p>
   <p>Produck requires two successful runs without rework on the same variant. Running <code>produck check</code> alone does not register a success.</p></section>`:''}
+  ${dev?.currentHarness?`<h3>Current v${dev.currentHarness.version} harness checks</h3><p class="sub">Observed ${esc(dev.currentHarness.observedAt)}</p>${metrics([['Automated passes',dev.currentHarness.automatedPasses],['Automated failures',dev.currentHarness.automatedFailures],['Agent judgment stages',dev.currentHarness.stages.length]])}<p>${esc(dev.currentHarness.note)}</p><ul>${dev.currentHarness.stages.map(stage=>'<li>'+esc(stage.label)+' · exit '+stage.exitCode+' · ASK '+stage.agentJudgments+'</li>').join('')}</ul>`:''}
   <h3>Recorded release QA · agent reviewed</h3>
   ${check?`<p><strong>${esc(check.workflow)} · v${check.version}</strong> · <a href="https://github.com/devprashant19/ClauseKeep/commit/${esc(check.commit)}" target="_blank" rel="noopener">${esc(check.commit.slice(0,7))}</a> · ${esc(check.observedAt)}</p>
   <p>Both QA phases completed. Produck returned <code>ASK</code> for every criterion. The agent reviewed the command output. Produck recorded no automated verdict.</p>

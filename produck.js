@@ -16,10 +16,12 @@ try{
 const developmentDiagnostics=verifiedReplayProof?.developmentDiagnostics??null
 const registry=verifiedReplayProof?.developmentRegistry??null
 const developmentCheck=verifiedReplayProof?.developmentCheck??null
+const currentHarness=verifiedReplayProof?.currentHarness??null
 if(verifiedReplayProof){
  delete verifiedReplayProof.developmentDiagnostics
  delete verifiedReplayProof.developmentRegistry
  delete verifiedReplayProof.developmentCheck
+ delete verifiedReplayProof.currentHarness
 }
 
 const runtimeStats={
@@ -61,6 +63,7 @@ export function getProduckTelemetry(){
    status:developmentCheck?.mode??'UNAVAILABLE',
    diagnostics:developmentDiagnostics,
    officialCheck:developmentCheck,
+   currentHarness,
    registry,
    reuseLift:null
   }
