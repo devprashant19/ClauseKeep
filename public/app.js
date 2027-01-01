@@ -1408,6 +1408,11 @@ if(qp.has('q')||qp.has('mode')){
   planTier:qp.get('planTier')||'unknown',
   runtimeVersion:qp.get('runtimeVersion')||''
  },-1,m!=='produck')
+}else if(qp.get('tour')==='judge'||qp.get('view')==='proof'){
+ invDocs=INV_PRESET.map(x=>({...x}))
+ runInvestigation()
+ if(qp.get('tour')==='judge')$('judgeDemo').click()
+ else showView('produckIntel')
 }else{
  showView('investigation')
  invDocs=INV_PRESET.map(x=>({...x}))
