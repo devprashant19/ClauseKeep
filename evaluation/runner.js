@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import {buildEvaluationDataset} from './annotations/dataset.js'
 import {evaluate,tokens,readEvidence,catalog} from '../engine.js'
 import {parse,rank} from '../indexer.js'
@@ -89,7 +90,7 @@ export function runIndependentEvaluation(budget=512,{split='all'}={}){
  if(!SUPPORTED_BUDGETS.includes(budget)){
   throw Error('Budget must be one of '+SUPPORTED_BUDGETS.join(', '))
  }
- const all=buildEvaluationDataset()
+ const all=split==='frozen'?JSON.parse(readFileSync(new URL('./frozen-cases.json',import.meta.url),'utf8')):buildEvaluationDataset()
  const dataset=split==='all'?all:all.filter(c=>c.split===split)
 
  const strategyRows={bm25Top1:[],fixedWindow:[],fullPage:[],clauseKeep:[]}

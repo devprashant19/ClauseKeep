@@ -188,7 +188,7 @@ function describePaths(paths){
    op.requestBody={required:true,content:{'application/json':{schema:input}}}
   }
   if(['benchmark','evaluation'].includes(key))op.parameters=[{name:'budget',in:'query',schema:{type:'integer',enum:[64,128,256,512,1024,2048]}}]
-  if(key==='evaluation')op.parameters.push({name:'split',in:'query',schema:{type:'string',enum:['all','regression','challenge','holdout']}})
+  if(key==='evaluation')op.parameters.push({name:'split',in:'query',schema:{type:'string',enum:['all','regression','challenge','holdout','frozen']}})
  }
  return paths
 }

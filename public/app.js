@@ -569,7 +569,7 @@ async function lab(){
   report={benchmark:data,evaluation:ev}
   const ck=ev.strategies.clauseKeep,rows=data.rows,s=data.summary,h=data.holdout,ds=data.diverseSuite,bs=data.blindSuite,bc=data.baselineComparison
   const stratList=[['BM25 Top-1',ev.strategies.bm25Top1],['Fixed Window',ev.strategies.fixedWindow],['Full Page',ev.strategies.fullPage],['ClauseKeep',ev.strategies.clauseKeep]]
-  $('scores').innerHTML=`<article class="hero"><div class="row"><small>INDEPENDENT EVALUATION · ${ev.totalCases} LABELED CASES (${ev.domains??ev.domainBreakdown?.length??0} DOMAINS) @ EXACT ${ev.budget} TOKENS</small><span class="tag safe">Silent budget increase: ${ev.silentBudgetIncrease?'Yes':'None (0)'}</span></div>
+  $('scores').innerHTML=`<article class="hero"><div class="row"><small>${ev.split==='frozen'?'FROZEN SUPPLEMENTAL SYNTHETIC SUITE':'INDEPENDENT EVALUATION'} · ${ev.totalCases} LABELED CASES (${ev.domains??ev.domainBreakdown?.length??0} DOMAINS) @ EXACT ${ev.budget} TOKENS</small><span class="tag safe">Silent budget increase: ${ev.silentBudgetIncrease?'Yes':'None (0)'}</span></div>
   ${metrics([
    ['CK Decision accuracy',ck.decisionAccuracy+'%'],
    ['Evidence Precision / Recall',ck.evidencePrecision+'% / '+ck.evidenceRecall+'%'],
